@@ -1,0 +1,29 @@
+using System.Security.Principal;
+using System.Xml.Linq;
+
+namespace UserHop.Tests;
+
+public sealed class TaskDefinitionTests
+{
+    private static readonly XNamespace s_task = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+    private static readonly Account s_alice = new(new SecurityIdentifier("S-1-5-21-1-2-3-1001"), "PC", "alice & co");
+
+    [Fact]
+    public void RunsTheWorkerElevatedInTheUsersOwnSessionWithTheLaunchersArgument()
+    {
+        var xml = XDocument.Parse(TaskDefinition.Xml(s_alice, @"C:\Program Files\User & Hop\UserHop.exe"));
+
+        var principal = xml.Descendants(s_task + "Principal").Single();
+        Assert.Equal(s_alice.Sid.Value, principal.Element(s_task + "UserId")?.Value);
+        Assert.Equal("InteractiveToken", principal.Element(s_task + "LogonType")?.Value);
+        Assert.Equal("HighestAvailable", principal.Element(s_task + "RunLevel")?.Value);
+
+        var exec = xml.Descendants(s_task + "Exec").Single();
+        Assert.Equal(@"C:\Program Files\User & Hop\UserHop.exe", exec.Element(s_task + "Command")?.Value);
+        Assert.Equal("worker $(Arg0)", exec.Element(s_task + "Arguments")?.Value);
+    }
+
+    [Fact]
+    public void LetsOnlyItsOwnUserReadAndRunTheTask() =>
+        Assert.Equal("D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;S-1-5-21-1-2-3-1001)", TaskDefinition.Sddl(s_alice.Sid));
+}

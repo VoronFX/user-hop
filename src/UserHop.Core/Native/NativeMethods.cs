@@ -1,0 +1,167 @@
+using System.Runtime.InteropServices;
+
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
+namespace UserHop.Native;
+
+internal static unsafe partial class NativeMethods
+{
+    public const int ErrorLogonFailure = 1326;
+    public const int ErrorCancelled = 1223;
+    public const int ErrorInsufficientBuffer = 122;
+
+    // Terminal services
+    public const int WtsCurrentSession = -1;
+    public const int WtsUserName = 5;
+    public const int WtsDomainName = 7;
+    public static readonly nint WtsCurrentServerHandle = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WtsSessionInfo
+    {
+        public int SessionId;
+        public nint WinStationName;
+        public int State;
+    }
+
+    [LibraryImport("wtsapi32.dll", EntryPoint = "WTSEnumerateSessionsW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool WTSEnumerateSessions(nint server, int reserved, int version, out nint sessionInfo, out int count);
+
+    [LibraryImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool WTSQuerySessionInformation(nint server, int sessionId, int infoClass, out nint buffer, out uint bytesReturned);
+
+    [LibraryImport("wtsapi32.dll")]
+    public static partial void WTSFreeMemory(nint memory);
+
+    [LibraryImport("wtsapi32.dll", EntryPoint = "WTSConnectSessionW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool WTSConnectSession(uint logonId, uint targetLogonId, char* password, [MarshalAs(UnmanagedType.Bool)] bool wait);
+
+    [LibraryImport("wtsapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool WTSDisconnectSession(nint server, int sessionId, [MarshalAs(UnmanagedType.Bool)] bool wait);
+
+    [LibraryImport("kernel32.dll")]
+    public static partial uint WTSGetActiveConsoleSessionId();
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ProcessIdToSessionId(uint processId, out uint sessionId);
+
+    // Process
+    public const uint LoadLibrarySearchSystem32 = 0x800;
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetDefaultDllDirectories(uint directoryFlags);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CloseHandle(nint handle);
+
+    [LibraryImport("kernel32.dll")]
+    public static partial nint LocalFree(nint memory);
+
+    public const uint MoveFileDelayUntilReboot = 0x4;
+
+    [LibraryImport("kernel32.dll", EntryPoint = "MoveFileExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool MoveFileEx(string existingFileName, string? newFileName, uint flags);
+
+    // Logon
+    public const int Logon32LogonInteractive = 2;
+    public const int Logon32ProviderDefault = 0;
+
+    [LibraryImport("advapi32.dll", EntryPoint = "LogonUserW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool LogonUser(string userName, string domain, char* password, int logonType, int logonProvider, out nint token);
+
+    // DPAPI
+    public const int CryptProtectUiForbidden = 0x1;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DataBlob
+    {
+        public int Size;
+        public byte* Data;
+    }
+
+    [LibraryImport("crypt32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CryptProtectData(DataBlob* dataIn, char* description, DataBlob* entropy, nint reserved, nint prompt, int flags, DataBlob* dataOut);
+
+    [LibraryImport("crypt32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CryptUnprotectData(DataBlob* dataIn, nint description, DataBlob* entropy, nint reserved, nint prompt, int flags, DataBlob* dataOut);
+
+    // Local groups
+    [LibraryImport("netapi32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int NetLocalGroupGetMembers(string? serverName, string groupName, int level, out nint buffer, int preferredMaxLength, out int entriesRead, out int totalEntries, nint resumeHandle);
+
+    [LibraryImport("netapi32.dll")]
+    public static partial int NetApiBufferFree(nint buffer);
+
+    // Event log
+    public const ushort EventLogSuccess = 0;
+    public const ushort EventLogError = 1;
+    public const ushort EventLogWarning = 2;
+    public const ushort EventLogInformation = 4;
+
+    [LibraryImport("advapi32.dll", EntryPoint = "RegisterEventSourceW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint RegisterEventSource(string? serverName, string sourceName);
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DeregisterEventSource(nint eventLog);
+
+    [LibraryImport("advapi32.dll", EntryPoint = "ReportEventW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ReportEvent(nint eventLog, ushort type, ushort category, uint eventId, nint userSid, ushort stringCount, uint dataSize, char** strings, nint rawData);
+
+    // Credential UI
+    public const int CredUiWinGeneric = 0x1;
+    public const int CredPackGenericCredentials = 0x4;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CredUiInfo
+    {
+        public int Size;
+        public nint Parent;
+        public char* MessageText;
+        public char* CaptionText;
+        public nint Banner;
+    }
+
+    [LibraryImport("credui.dll", EntryPoint = "CredUIPromptForWindowsCredentialsW")]
+    public static partial int CredUIPromptForWindowsCredentials(CredUiInfo* uiInfo, int authError, ref uint authPackage, void* inAuthBuffer, uint inAuthBufferSize, out nint outAuthBuffer, out uint outAuthBufferSize, int* save, int flags);
+
+    [LibraryImport("credui.dll", EntryPoint = "CredPackAuthenticationBufferW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CredPackAuthenticationBuffer(int flags, char* userName, char* password, byte* packedCredentials, ref int packedCredentialsSize);
+
+    [LibraryImport("credui.dll", EntryPoint = "CredUnPackAuthenticationBufferW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CredUnPackAuthenticationBuffer(int flags, void* authBuffer, uint authBufferSize, char* userName, ref int maxUserName, char* domainName, ref int maxDomainName, char* password, ref int maxPassword);
+
+    // Dialogs
+    public const int TdcbfOkButton = 0x1;
+    public static readonly nint TdErrorIcon = 0xFFFE;
+    public static readonly nint TdInformationIcon = 0xFFFD;
+
+    [LibraryImport("comctl32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int TaskDialog(nint owner, nint instance, string? windowTitle, string? mainInstruction, string? content, int commonButtons, nint icon, out int button);
+
+    public const int AsfwAny = -1;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AllowSetForegroundWindow(int processId);
+
+    // COM
+    public const uint ClsctxInprocServer = 0x1;
+
+    [LibraryImport("ole32.dll")]
+    public static partial int CoCreateInstance(in Guid clsid, nint outer, uint context, in Guid iid, out nint instance);
+}

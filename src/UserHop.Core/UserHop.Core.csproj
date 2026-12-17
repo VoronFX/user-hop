@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="UserHop" />
+    <InternalsVisibleTo Include="userhop" />
+    <InternalsVisibleTo Include="UserHop.Tests" />
+  </ItemGroup>
+
+</Project>

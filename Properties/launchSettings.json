@@ -1,8 +1,0 @@
-{
-  "profiles": {
-    "UserHop": {
-      "commandName": "Project",
-      "commandLineArgs": "--PasswordFile user.txt"
-    }
-  }
-}
