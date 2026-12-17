@@ -26,7 +26,4 @@ internal static class Authorization
         HopDenial.NotOnADesktop => "UserHop switches from a desktop: on this PC's screen, or over Remote Desktop.",
         _ => throw new ArgumentOutOfRangeException(nameof(denial)),
     };
-
-    public static string DescribeSignedOutOverRemoteDesktop(Account target) =>
-        $"{target} isn't signed in. Connect as {target} with Remote Desktop instead.";
 }

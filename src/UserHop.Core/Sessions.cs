@@ -70,7 +70,7 @@ internal static class Sessions
     {
         if (callerSessionId != ConsoleSessionId)
         {
-            throw new UserHopException(Authorization.DescribeSignedOutOverRemoteDesktop(target));
+            throw new UserHopException($"{target} isn't signed in. Connect as {target} with Remote Desktop instead.");
         }
 
         DisconnectConsole();
