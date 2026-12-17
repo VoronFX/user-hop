@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using UserHop.Native;
+using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
 
@@ -85,13 +85,13 @@ internal readonly record struct Hotkey(ushort Value)
     // A key set in the shortcut's Properties can be any key; this names it as the keyboard layout does.
     private unsafe string KeyName()
     {
-        var scanCode = NativeMethods.MapVirtualKey((uint)VirtualKey, NativeMethods.MapvkVkToVsc);
+        var scanCode = MapVirtualKey((uint)VirtualKey, MapvkVkToVsc);
         // Home, the arrows and the like share scan codes with the number pad; without the extended
         // bit they'd be named "Num 7" and so on.
         var isExtended = (Modifiers & ExtendedFlag) != 0 || VirtualKey is >= 0x21 and <= 0x2E;
         var keyParameter = (int)(scanCode << 16) | (isExtended ? 1 << 24 : 0);
         var name = stackalloc char[64];
-        var length = NativeMethods.GetKeyNameText(keyParameter, name, 64);
+        var length = GetKeyNameText(keyParameter, name, 64);
         return length > 0 ? new string(name, 0, length) : $"key 0x{VirtualKey:X2}";
     }
 

@@ -1,5 +1,6 @@
+using System.ComponentModel;
 using System.Security.Principal;
-using UserHop.Native;
+using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
 
@@ -96,10 +97,10 @@ internal sealed record Account(SecurityIdentifier Sid, string Domain, string Nam
     public static unsafe HashSet<SecurityIdentifier> GetLocalAdministrators()
     {
         var groupName = ((NTAccount)s_administrators.Translate(typeof(NTAccount))).Value.Split('\\')[^1];
-        var status = NativeMethods.NetLocalGroupGetMembers(null, groupName, 0, out var buffer, -1, out var count, out _, 0);
+        var status = NetLocalGroupGetMembers(null, groupName, 0, out var buffer, -1, out var count, out _, 0);
         if (status != 0)
         {
-            throw new System.ComponentModel.Win32Exception(status);
+            throw new Win32Exception(status);
         }
 
         try
@@ -115,7 +116,7 @@ internal sealed record Account(SecurityIdentifier Sid, string Domain, string Nam
         }
         finally
         {
-            _ = NativeMethods.NetApiBufferFree(buffer);
+            _ = NetApiBufferFree(buffer);
         }
     }
 
@@ -127,18 +128,18 @@ internal sealed record Account(SecurityIdentifier Sid, string Domain, string Nam
         int status;
         do
         {
-            status = NativeMethods.NetUserEnum(null, 1, NativeMethods.FilterNormalAccount, out var buffer, -1, out var count, out _, ref resume);
+            status = NetUserEnum(null, 1, FilterNormalAccount, out var buffer, -1, out var count, out _, ref resume);
             if (status is not (0 or MoreData))
             {
-                throw new System.ComponentModel.Win32Exception(status);
+                throw new Win32Exception(status);
             }
 
             try
             {
-                var users = (NativeMethods.UserInfo1*)buffer;
+                var users = (UserInfo1*)buffer;
                 for (var i = 0; i < count; i++)
                 {
-                    if ((users[i].Flags & NativeMethods.UfAccountDisable) == 0
+                    if ((users[i].Flags & UfAccountDisable) == 0
                         && TryResolve($@"{Environment.MachineName}\{new string(users[i].Name)}") is { } account)
                     {
                         accounts.Add(account);
@@ -147,7 +148,7 @@ internal sealed record Account(SecurityIdentifier Sid, string Domain, string Nam
             }
             finally
             {
-                _ = NativeMethods.NetApiBufferFree(buffer);
+                _ = NetApiBufferFree(buffer);
             }
         }
         while (status == MoreData);

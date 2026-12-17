@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
@@ -104,7 +105,7 @@ internal static unsafe class SecretStore
             {
                 var plain = new Span<byte>(output.Data, output.Size);
                 var password = new SecretBuffer(plain.Length / sizeof(char));
-                plain.CopyTo(System.Runtime.InteropServices.MemoryMarshal.AsBytes(password.Chars));
+                plain.CopyTo(MemoryMarshal.AsBytes(password.Chars));
                 plain.Clear();
                 return password;
             }
