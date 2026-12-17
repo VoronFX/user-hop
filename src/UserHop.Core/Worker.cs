@@ -34,7 +34,10 @@ internal static class Worker
         }
 
         var config = HopConfig.Load();
-        IWorkerUi ui = runningAsSystem && config is not null ? new SessionHelperUi(config.WorkerPath) : InSessionUi.Instance;
+
+        // As SYSTEM, messages may only go to the caller's own session once it's known to be on a
+        // screen; any other session belongs to someone else.
+        IWorkerUi ui = runningAsSystem ? LogOnlyUi.Instance : InSessionUi.Instance;
         try
         {
             if (config is null)
@@ -67,9 +70,9 @@ internal static class Worker
                 ? Sessions.FindSessionOf(caller) is { } session ? (uint)session : uint.MaxValue
                 : Sessions.CurrentSessionId;
             var callerSessionIsActive = Sessions.IsActive(callerSession);
-            if (callerSessionIsActive && ui is SessionHelperUi helperUi)
+            if (callerSessionIsActive && runningAsSystem)
             {
-                helperUi.SessionId = callerSession;
+                ui = new SessionHelperUi(config.WorkerPath, callerSession);
             }
 
             var denial = Authorization.Check(caller.Sid, request.Target, callerSessionIsActive);

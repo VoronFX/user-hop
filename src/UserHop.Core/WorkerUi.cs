@@ -28,14 +28,27 @@ internal sealed class InSessionUi : IWorkerUi
     public void Error(string instruction, string content) => Dialogs.Error(instruction, content);
 }
 
-// Starts "UserHop.exe ui" in the console session as the signed-in user, writes one request to its
-// standard input and reads the answer from its standard output. The pipes are anonymous and only
-// this process and the helper hold their handles; nothing listens for connections.
-internal sealed unsafe class SessionHelperUi(string helperPath) : IWorkerUi
+// For a SYSTEM worker before it has found the caller's session on a screen: messages only go to the
+// event log.
+internal sealed class LogOnlyUi : IWorkerUi
 {
-    // The caller's session once the worker has found it; until then, errors go to the screen.
-    public uint SessionId { get; set; } = Sessions.ConsoleSessionId;
+    public static readonly LogOnlyUi Instance = new();
 
+    public SecretBuffer? PromptPassword(string message, Account account, int previousError) => null;
+
+    public void Information(string instruction, string content)
+    {
+    }
+
+    public void Error(string instruction, string content) =>
+        AuditLog.Error(AuditEvent.HopFailed, $"{instruction}: {content} (not shown: the caller's session isn't on a screen)");
+}
+
+// Starts "UserHop.exe ui" in the caller's session as the caller, writes one request to its standard
+// input and reads the answer from its standard output. The pipes are anonymous and only this process
+// and the helper hold their handles; nothing listens for connections.
+internal sealed unsafe class SessionHelperUi(string helperPath, uint sessionId) : IWorkerUi
+{
     public SecretBuffer? PromptPassword(string message, Account account, int previousError)
     {
         var response = Exchange(new HelperRequest(HelperRequestKind.Prompt, message, account.QualifiedName, previousError));
@@ -59,7 +72,7 @@ internal sealed unsafe class SessionHelperUi(string helperPath) : IWorkerUi
 
     private byte[] Exchange(HelperRequest request)
     {
-        if (!WTSQueryUserToken(SessionId, out var token))
+        if (!WTSQueryUserToken(sessionId, out var token))
         {
             throw new Win32Exception();
         }
