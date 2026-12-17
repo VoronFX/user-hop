@@ -19,10 +19,13 @@ internal static class AppVersion
 
     public static InstallKind Classify(Version thisCopy, Version? installed) =>
         installed is null ? InstallKind.Fresh
-        : thisCopy.CompareTo(installed) switch
+        : ThreeParts(thisCopy).CompareTo(ThreeParts(installed)) switch
         {
             > 0 => InstallKind.Upgrade,
             0 => InstallKind.Reinstall,
             _ => InstallKind.Downgrade,
         };
+
+    // The assembly version has four parts; the Settings entry records three.
+    private static Version ThreeParts(Version version) => new(version.Major, version.Minor, Math.Max(version.Build, 0));
 }
