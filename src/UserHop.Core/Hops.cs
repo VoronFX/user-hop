@@ -85,6 +85,10 @@ internal static class Hops
             : $"The {kind} command for {scope} is now: {command}");
     }
 
+    // Whether switching to the target can go through the caller's task with a saved password.
+    public static bool IsSetUp(Account target) =>
+        HopConfig.Load() is not null && HopRecords.Contains(target.Sid) && HopTask.GetKind(Account.Current) is not null;
+
     public static Account RequireHop(string targetNameOrSid)
     {
         var target = Account.Resolve(targetNameOrSid);

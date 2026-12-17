@@ -9,6 +9,9 @@ internal enum OneTimeResult
     Switched,
     SignInScreen,
     Cancelled,
+
+    // The elevated run failed and showed why.
+    Failed,
 }
 
 // Switches once with a password given now, like tscon: no task, nothing saved, so it works whether or
@@ -20,10 +23,17 @@ internal static class OneTimeHop
     private const int MaxPasswordAttempts = 3;
     private const int CancelledExitCode = 3;
 
-    // For a terminal without admin rights: UserHop.exe next to this program runs elevated and asks for
+    // Without admin rights: UserHop.exe next to this program runs elevated and asks for
     // the password itself, so the password never crosses the elevation boundary.
     public static OneTimeResult RunElevated(Account target)
     {
+        // Checked again elevated; here it spares the administrator prompt for a request that would fail.
+        var denial = Authorization.Check(Account.Current.Sid, target.Sid, Sessions.CurrentSessionId, Sessions.ConsoleSessionId);
+        if (denial != HopDenial.None)
+        {
+            throw new UserHopException(Authorization.Describe(denial, target));
+        }
+
         var worker = Path.Combine(AppContext.BaseDirectory, "UserHop.exe");
         if (!File.Exists(worker))
         {
@@ -40,13 +50,13 @@ internal static class OneTimeHop
                 Verb = "runas",
             })!;
         }
+        catch (Win32Exception e) when (e.NativeErrorCode == ErrorCancelled)
+        {
+            return OneTimeResult.Cancelled;
+        }
         catch (Win32Exception e)
         {
-            throw new UserHopException(
-                e.NativeErrorCode == ErrorCancelled
-                    ? "Cancelled at the administrator prompt."
-                    : $"Couldn't open the administrator prompt: {e.Message}",
-                e);
+            throw new UserHopException($"Couldn't open the administrator prompt: {e.Message}", e);
         }
 
         using (process)
@@ -56,12 +66,17 @@ internal static class OneTimeHop
             {
                 0 => OneTimeResult.Switched,
                 CancelledExitCode => OneTimeResult.Cancelled,
-                _ => throw new UserHopException("UserHop.exe couldn't switch; it showed the reason."),
+                _ => OneTimeResult.Failed,
             };
         }
     }
 
-    public static int ToExitCode(OneTimeResult result) => result == OneTimeResult.Cancelled ? CancelledExitCode : 0;
+    public static int ToExitCode(OneTimeResult result) => result switch
+    {
+        OneTimeResult.Cancelled => CancelledExitCode,
+        OneTimeResult.Failed => 1,
+        _ => 0,
+    };
 
     // With a null password, asks for it in the standard Windows dialog.
     public static OneTimeResult Run(Account target, SecretBuffer? password, StageTimer timer)

@@ -55,7 +55,7 @@ internal static class Program
     private static int SwitchTo(CliCommand command)
     {
         var target = Account.Resolve(command.User!);
-        if (command.Password is null && HopConfig.Load() is not null && HopRecords.Contains(target.Sid) && HopTask.GetKind(Account.Current) is not null)
+        if (command.Password is null && Hops.IsSetUp(target))
         {
             var launcher = Launcher.Request(WorkerOperation.Hop, command.User!);
             if (command.Timing)
@@ -102,6 +102,7 @@ internal static class Program
         {
             OneTimeResult.SignInScreen => $"{target.Name} isn't signed in; showing the sign-in screen.",
             OneTimeResult.Cancelled => "Cancelled.",
+            OneTimeResult.Failed => "Couldn't switch; the reason was shown in a dialog.",
             _ => $"Switched to {target.Name} once; nothing was saved.",
         });
         return OneTimeHop.ToExitCode(result);
