@@ -37,6 +37,23 @@ internal sealed class TaskScheduler
         }
     }
 
+    public IReadOnlyList<string> ListTaskNames(string folderPath)
+    {
+        const int TaskEnumHidden = 1;
+        IRegisteredTaskCollection tasks;
+        try
+        {
+            tasks = _service.GetFolder(folderPath).GetTasks(TaskEnumHidden);
+        }
+        catch (Exception e) when (IsNotFound(e))
+        {
+            return [];
+        }
+
+        // The collection is 1-based.
+        return [.. Enumerable.Range(1, tasks.GetCount()).Select(index => tasks.GetItem(Variant.FromInt32(index)).GetName())];
+    }
+
     public void Run(string folderPath, string taskName, string argument)
     {
         var task = _service.GetFolder(folderPath).GetTask(taskName);

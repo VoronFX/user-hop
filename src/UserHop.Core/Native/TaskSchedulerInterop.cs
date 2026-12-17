@@ -53,7 +53,7 @@ internal partial interface ITaskFolder : IDispatchSlots
 
     IRegisteredTask GetTask([MarshalAs(UnmanagedType.BStr)] string path);
 
-    void GetTasks();
+    IRegisteredTaskCollection GetTasks(int flags);
 
     void DeleteTask([MarshalAs(UnmanagedType.BStr)] string name, int flags);
 
@@ -71,7 +71,8 @@ internal partial interface ITaskFolder : IDispatchSlots
 [Guid("9c86f320-dee3-4dd1-b972-a303f26b061e")]
 internal partial interface IRegisteredTask : IDispatchSlots
 {
-    void GetName();
+    [return: MarshalAs(UnmanagedType.BStr)]
+    string GetName();
 
     void GetPath();
 
@@ -102,9 +103,19 @@ internal partial interface IRegisteredTask : IDispatchSlots
 }
 
 // The 64-bit VARIANT layout; UserHop ships only for x64 and ARM64.
+[GeneratedComInterface]
+[Guid("86627eb4-42a7-41e4-a4d9-ac33a72f2d52")]
+internal partial interface IRegisteredTaskCollection : IDispatchSlots
+{
+    int GetCount();
+
+    IRegisteredTask GetItem(Variant index);
+}
+
 [StructLayout(LayoutKind.Explicit, Size = 24)]
 internal struct Variant
 {
+    private const ushort VtI4 = 3;
     private const ushort VtBstr = 8;
 
     [FieldOffset(0)]
@@ -115,4 +126,6 @@ internal struct Variant
 
     // The caller keeps ownership of the BSTR and frees it after the call.
     public static Variant FromBstr(nint bstr) => new() { _type = VtBstr, _value = bstr };
+
+    public static Variant FromInt32(int value) => new() { _type = VtI4, _value = value };
 }
