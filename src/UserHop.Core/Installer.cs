@@ -139,7 +139,8 @@ internal static class Installer
         }
         catch
         {
-            File.Move(aside, destination);
+            // Over whatever part of the new file was copied.
+            File.Move(aside, destination, overwrite: true);
             throw;
         }
 
