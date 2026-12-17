@@ -1,0 +1,17 @@
+using static UserHop.Native.NativeMethods;
+
+namespace UserHop;
+
+// TaskDialog needs Common Controls 6, which only UserHop.exe's manifest enables, so the console
+// app must not call this.
+internal static class Dialogs
+{
+    private const string Title = "UserHop";
+
+    public static void Error(string instruction, string content) => Show(instruction, content, TdErrorIcon);
+
+    public static void Information(string instruction, string content) => Show(instruction, content, TdInformationIcon);
+
+    private static void Show(string instruction, string content, nint icon) =>
+        _ = TaskDialog(0, 0, Title, instruction, content, TdcbfOkButton, icon, out _);
+}

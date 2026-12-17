@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Published as userhop.com next to UserHop.exe; see build/publish.ps1. -->
+    <AssemblyName>userhop</AssemblyName>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UserHop.Core\UserHop.Core.csproj" />
+  </ItemGroup>
+
+</Project>

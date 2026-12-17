@@ -1,0 +1,98 @@
+using System.ComponentModel;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using Microsoft.Win32;
+using static UserHop.Native.NativeMethods;
+
+namespace UserHop;
+
+// Task-mode password store. The key is readable only by SYSTEM and Administrators, so unelevated
+// programs can't read it; each value is also DPAPI-encrypted for the user who stored it, so another
+// admin who reads the key can't simply decrypt it.
+internal static unsafe class SecretStore
+{
+    private const string KeyPath = HopConfig.KeyPath + @"\Secrets";
+    private const string Sddl = "D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)";
+
+    public static void EnsureCreated()
+    {
+        var security = new RegistrySecurity();
+        security.SetSecurityDescriptorSddlForm(Sddl);
+        using var key = Registry.LocalMachine.CreateSubKey(KeyPath, RegistryKeyPermissionCheck.ReadWriteSubTree, security);
+        key.SetAccessControl(security);
+    }
+
+    public static void DeleteOwnedBy(SecurityIdentifier owner) =>
+        Registry.LocalMachine.DeleteSubKeyTree($@"{KeyPath}\{owner}", throwOnMissingSubKey: false);
+
+    // Returns null if nothing is stored or the value can no longer be decrypted, for example
+    // after an admin reset the owner's password, which discards the owner's DPAPI keys.
+    public static SecretBuffer? Read(SecurityIdentifier owner, SecurityIdentifier target)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"{KeyPath}\{owner}");
+        return key?.GetValue(target.Value) is byte[] blob ? Unprotect(blob, target) : null;
+    }
+
+    public static void Write(SecurityIdentifier owner, SecurityIdentifier target, SecretBuffer password)
+    {
+        using var key = Registry.LocalMachine.CreateSubKey($@"{KeyPath}\{owner}");
+        key.SetValue(target.Value, Protect(password, target), RegistryValueKind.Binary);
+    }
+
+    // Binding the blob to the target stops a stored value from being moved to another target.
+    private static byte[] Entropy(SecurityIdentifier target) => Encoding.UTF8.GetBytes($"UserHop/v1/{target}");
+
+    private static byte[] Protect(SecretBuffer password, SecurityIdentifier target)
+    {
+        var entropyBytes = Entropy(target);
+        fixed (byte* entropy = entropyBytes)
+        {
+            var input = new DataBlob { Size = password.Length * sizeof(char), Data = (byte*)password.Pointer };
+            var entropyBlob = new DataBlob { Size = entropyBytes.Length, Data = entropy };
+            DataBlob output;
+            if (!CryptProtectData(&input, null, &entropyBlob, 0, 0, CryptProtectUiForbidden, &output))
+            {
+                throw new Win32Exception();
+            }
+
+            try
+            {
+                return new ReadOnlySpan<byte>(output.Data, output.Size).ToArray();
+            }
+            finally
+            {
+                _ = LocalFree((nint)output.Data);
+            }
+        }
+    }
+
+    private static SecretBuffer? Unprotect(byte[] blob, SecurityIdentifier target)
+    {
+        var entropyBytes = Entropy(target);
+        fixed (byte* data = blob)
+        fixed (byte* entropy = entropyBytes)
+        {
+            var input = new DataBlob { Size = blob.Length, Data = data };
+            var entropyBlob = new DataBlob { Size = entropyBytes.Length, Data = entropy };
+            DataBlob output;
+            if (!CryptUnprotectData(&input, 0, &entropyBlob, 0, 0, CryptProtectUiForbidden, &output))
+            {
+                return null;
+            }
+
+            try
+            {
+                var plain = new Span<byte>(output.Data, output.Size);
+                var password = new SecretBuffer(plain.Length / sizeof(char));
+                plain.CopyTo(System.Runtime.InteropServices.MemoryMarshal.AsBytes(password.Chars));
+                plain.Clear();
+                return password;
+            }
+            finally
+            {
+                _ = LocalFree((nint)output.Data);
+            }
+        }
+    }
+}
