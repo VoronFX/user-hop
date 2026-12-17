@@ -16,7 +16,7 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 4. As A: `userhop add B`. One UAC prompt creates A's task, which runs as A (`userhop status`: "runs as you"); unelevated, B doesn't see it. The "Switch to B" shortcut has B's round account picture. In the password prompt, a wrong password is rejected with a message; the correct one shows "Password saved". Events: 1004, 1003.
 5. As A: `userhop add C` (a one-way hop to a standard account): no UAC prompt this time.
 6. As C: `userhop add A`. The UAC prompt asks for an administrator's credentials; after entering A's, a dialog asks "Let C switch users with UserHop?".
-   - Answering No creates nothing, and `add` reports that it couldn't set up the task.
+   - Answering No creates nothing, shows no error dialog, and `add` says setup was cancelled.
    - Answering Yes creates `\UserHop\<C's SID>` running as SYSTEM. The password prompt for A appears on C's screen; the correct password shows "Password saved". `userhop status` as C says "runs as SYSTEM".
    - `userhop add A --as-me` as C refuses: standard accounts always use SYSTEM.
 7. As B: `userhop add A`, entering A's password. Then `userhop add A --system`: one UAC prompt, `status` says "runs as SYSTEM", and the next hop asks for A's password again. `userhop add A --as-me` switches back the same way.
@@ -25,40 +25,47 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 
 8. Hop A → B → A with the shortcuts: no prompts. Event 1000 each time, with timings.
 9. As C, hop to A with the shortcut: no prompt, the switch is made by SYSTEM. Event 1000 names C as the caller.
-10. Change B's password, then hop from A: the prompt says the saved password was rejected; the new one switches. Events: 1004, 1003, 1000. Repeat from a SYSTEM task (C to A after changing A's password): the prompt appears on C's screen.
-11. Sign B out, then hop from A to B: the screen goes to the sign-in screen. Event 1001. Repeat from C's SYSTEM task.
-12. With the network off, run `userhop password B` as A for a Microsoft-account B: the password is accepted and stored.
-13. As A: `userhop remove C`. The shortcut and icon are gone, the saved password is deleted (event 1007), and `userhop status` (elevated) no longer lists C.
+10. Change B's password, then hop from A: the prompt says the saved password was rejected; the new one switches. Events: 1004, 1003, 1000.
+11. Change A's password, then hop from C (SYSTEM task): C doesn't land on A's desktop with the old password; the prompt says it was rejected and appears on C's screen, and the new one switches. Events: 1004, 1003, 1000.
+12. Sign B out, then hop from A to B: the screen goes to the sign-in screen. Event 1001. Repeat from C's SYSTEM task.
+13. With the network off, run `userhop password B` as A for a Microsoft-account B: the password is accepted and stored.
+14. As A: `userhop remove C`. The shortcut and icon are gone, the saved password is deleted (event 1007), and `userhop status` (elevated) no longer lists C.
+15. Rename B in Computer Management. `userhop status` as A lists the hop under B's new name with its shortcut; the setup window's "Put a shortcut on the desktop" or `userhop hotkey` renames the shortcut file instead of adding a second one.
+16. Set up a hop from A to a new account D, then delete D. `userhop status` reports the deleted account; the setup window lists it under "Change or remove a hop" as "Deleted account", and removing it (or `userhop remove <D's SID>`) deletes its shortcut and saved password.
 
 ## Refusals
 
-14. `userhop to A` as A: "You're already signed in as A."
-15. Run A's task with an argument in the wrong format, through the Task Scheduler API: an "unexpected arguments" dialog appears and nothing else happens. Run C's SYSTEM task the same way: no dialog (session 0 has none), and event 1005 records it.
-16. From a Remote Desktop session of A, a hop to B moves B's session into the Remote Desktop window, and the PC's screen stays locked. With B signed out, it says to connect as B with Remote Desktop. Optionally, with a standard account D outside Remote Desktop Users, signed in at the PC: note whether a hop to D over Remote Desktop is refused by Windows.
+17. `userhop to A` as A: "You're already signed in as A."
+18. Run A's task with an argument in the wrong format, through the Task Scheduler API: an "unexpected arguments" dialog appears and nothing else happens. Run C's SYSTEM task the same way: no dialog (session 0 has none), and event 1005 records it.
+19. Disconnect C's session (switch to A), then as A run C's task from an elevated terminal: `schtasks /run /tn "\UserHop\<C's SID>"`. No dialog appears on A's screen; events 1005 and 1002 record the refusal.
+20. As A, with the password prompt of a hop open, click the same shortcut again: no second prompt opens (the task ignores a start while it runs).
+21. From a Remote Desktop session of A, a hop to B moves B's session into the Remote Desktop window, and the PC's screen stays locked. With B signed out, it says to connect as B with Remote Desktop.
+22. Remote Desktop rights: with an account D outside Remote Desktop Users, signed in at the PC, note whether a hop to D over Remote Desktop is refused by Windows. Do it from A (task as A) and from C (SYSTEM task): as SYSTEM, Windows may skip that check.
 
 ## Hotkeys, hooks and the jump list
 
-17. As A: `userhop hotkey B Ctrl+Alt+H`. Pressing Ctrl+Alt+H switches to B. `userhop hotkey C Ctrl+Alt+H` refuses because the keys are taken; `userhop hotkey B none` removes them. Setting a key in the shortcut's Properties shows up in `userhop status`.
-18. `userhop hook prehop "<command writing a file>"` and `userhop hook posthop "<another>" --to B`: on a hop to B both run, without admin rights; on a hop to C only the PreHop one. `status` lists them; `... none` removes them.
-19. Pin "UserHop" from Start > UserHop. Its right-click menu lists a "Switch to" task per hop, with each target's picture; with no hops it lists none.
+23. As A: `userhop hotkey B Ctrl+Alt+H`. Pressing Ctrl+Alt+H switches to B. `userhop hotkey C Ctrl+Alt+H` refuses because the keys are taken; `userhop hotkey B none` removes them. Setting a key in the shortcut's Properties shows up in `userhop status` run without admin rights.
+24. `userhop hook prehop "<command writing a file>"` and `userhop hook posthop "<another>" --to B`: on a hop to B both run, without admin rights; on a hop to C only the PreHop one. `status` lists them; `... none` removes them.
+25. Pin "UserHop" from Start > UserHop. Its right-click menu lists a "Switch to" task per hop, with each target's picture; with no hops it lists none.
 
 ## Setup window
 
-20. On a PC without UserHop, open `UserHop.exe` from the unzipped release: "Install UserHop?" with the PATH checkbox. Install asks for administrator approval, then opens the installed UserHop. "UserHop" is in Start for every account.
-21. Opened from the release folder while installed, it offers "Update" and "Open the installed UserHop".
-22. As A in the installed UserHop: Add a hop lists the other enabled accounts, without A and existing hops. Pick B, tick the desktop checkbox, Set up, Enter the password: both shortcuts exist and the hop works. A standard account's first hop shows the shield and asks an administrator.
-23. The main page switches to B in one click. Change or remove a hop: change the password, add a desktop shortcut, remove the hop. Cancel and Esc go back a page; on the main page they close the window.
-24. Uninstall from the window asks for approval, then reports the folder is deleted at the next restart.
-25. With the window open in another account, Update from a newer release folder succeeds; `C:\Program Files\UserHop` holds a `*.old` file until the next restart. A copy with a lower version offers only "Open the installed UserHop", and `userhop install` from it refuses.
-26. Settings > Apps lists UserHop with its version. Its Uninstall opens the window's uninstall confirmation.
+26. On a PC without UserHop, open `UserHop.exe` from the unzipped release: "Install UserHop?" with the PATH checkbox. Install asks for administrator approval, then opens the installed UserHop. "UserHop" is in Start for every account.
+27. Opened from the release folder while installed, it offers "Reinstall" for the same version, "Update" for a newer one, and "Open the installed UserHop".
+28. As A in the installed UserHop: Add a hop lists the other enabled accounts, without A and existing hops. Pick B, tick the desktop checkbox, Set up, Enter the password: both shortcuts exist and the hop works. A standard account's first hop shows the shield and asks an administrator.
+29. The main page switches to B in one click. Change or remove a hop: change the password, add a desktop shortcut, remove the hop. Cancel and Esc go back a page; on the main page they close the window.
+30. Uninstall from the window asks for approval, then reports the folder is deleted at the next restart.
+31. With the window open in another account, Update from a newer release folder succeeds; `C:\Program Files\UserHop` holds a `*.old` file until the next restart. A copy with a lower version offers only "Open the installed UserHop", and `userhop install` from it refuses.
+32. Settings > Apps lists UserHop with its version, publisher and a link to the repo. Its Uninstall opens the window's uninstall confirmation.
 
 ## One-time switches
 
-27. On a PC without UserHop installed, from the unzipped release in a normal terminal: `userhop to B` shows the administrator prompt, then B's password prompt, and switches. Nothing is saved: there's no `HKLM\SOFTWARE\UserHop`. Cancelling either prompt prints "Cancelled.". From standard account C, `userhop to A` works the same way after an administrator approves the prompt.
-28. In an administrator terminal: `userhop to B --password <B's password>` switches with no prompts; a wrong password fails with the Windows error. `echo <password> | userhop to B --password -` switches too, and `--password -` without piped input asks without echoing. In a normal terminal `--password` is refused.
-29. A shortcut to `UserHop.exe to B` switches without a console window: through the task with a hop set up, otherwise as in 27. `UserHop.exe to A` as A says "You're already signed in as A." without an administrator prompt.
-30. With A's hop to B set up, `userhop to B --password ...` in an administrator terminal switches once and leaves A's saved password unchanged.
+33. On a PC without UserHop installed, from the unzipped release in a normal terminal: `userhop to B` shows the administrator prompt, then B's password prompt, and switches. Nothing is saved: there's no `HKLM\SOFTWARE\UserHop`. Cancelling either prompt prints "Cancelled.". From standard account C, `userhop to A` works the same way after an administrator approves the prompt.
+34. In an administrator terminal: `userhop to B --password <B's password>` switches with no prompts; a wrong password fails with the Windows error. `echo <password> | userhop to B --password -` switches too, and `--password -` without piped input asks without echoing. In a normal terminal `--password` is refused.
+35. A shortcut to `UserHop.exe to B` switches without a console window: through the task with a hop set up, otherwise as in 33. `UserHop.exe to A` as A says "You're already signed in as A." without an administrator prompt.
+36. With A's hop to B set up, `userhop to B --password ...` in an administrator terminal switches once and leaves A's saved password unchanged.
 
 ## Uninstall
 
-31. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone, along with the current user's shortcuts. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it.
+37. Before uninstalling, as A set `HKCU\Software\UserHop\Hops\<B's SID>\Shortcut` to `..\..\test.txt` and create that file two folders above Start > UserHop. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone, along with A's shortcuts and `HKCU\Software\UserHop`; `test.txt` is not deleted. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it.
+38. Run `userhop uninstall` again: it finishes without errors and removes `C:\Program Files\UserHop` from PATH if it's still there.
