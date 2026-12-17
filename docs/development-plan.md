@@ -176,7 +176,7 @@ In task mode, the per-user encryption means another admin who reads the key stil
    - The password prompt for a missing or rejected password came forward from Phase 2: it's the same flow as the first hop.
    - Hook extension point in the launcher: pre-hop and post-hop commands read from `HKCU`, run unelevated. No setup commands for hooks yet.
    - Unit tests for the worker request format, authorization, the task definition and CLI parsing.
-   - [Manual test checklist](manual-tests.md). On the development machine, steps 1, 2, 4, 5, 10 and 11 passed, and step 3 passed except the wrong-password case, which wasn't tried.
+   - [Manual test checklist](manual-tests.md). On the development machine, steps 1, 2, 5, 6, 11 and 12 passed, and step 4 passed except the wrong-password case, which wasn't tried.
 2. **Setup experience:** `setup`, shortcuts with account-picture icons, `status` / `doctor`, and `hop --timing`.
 3. **Release:** GitHub Actions, zipped builds, README with install steps and the security model, then make the repo public.
 4. **Service mode:** spikes S5–S7, the service, pipe protocol, service-mode secret store, and mode switching in `install`.

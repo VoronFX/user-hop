@@ -12,7 +12,7 @@ internal static class Program
             switch (command.Verb)
             {
                 case CliVerb.Install:
-                    Installer.Install(command.Users, Console.Out);
+                    Installer.Install(command.Users, command.AddToPath, Console.Out);
                     break;
                 case CliVerb.Uninstall:
                     Installer.Uninstall(Console.Out);

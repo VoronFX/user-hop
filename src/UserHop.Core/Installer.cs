@@ -6,7 +6,7 @@ internal static class Installer
 {
     private static readonly string[] s_files = [HopConfig.WorkerFileName, HopConfig.CliFileName];
 
-    public static void Install(IReadOnlyList<string> userNames, TextWriter output)
+    public static void Install(IReadOnlyList<string> userNames, bool addToPath, TextWriter output)
     {
         RequireElevation();
         var users = userNames.Select(Account.Resolve).DistinctBy(user => user.Sid).ToList();
@@ -26,6 +26,10 @@ internal static class Installer
         var installDirectory = HopConfig.DefaultInstallDirectory;
         CopyFiles(installDirectory);
         output.WriteLine($"Installed to {installDirectory}.");
+        if (addToPath && PathVariable.AddToMachine(installDirectory))
+        {
+            output.WriteLine("Added it to PATH; 'userhop' works in terminals opened from now on.");
+        }
 
         var previous = HopConfig.Load();
         var config = new HopConfig([.. users.Select(user => user.Sid)], installDirectory);
@@ -77,6 +81,11 @@ internal static class Installer
         output.WriteLine("Other users can delete their shortcuts from Start > UserHop.");
 
         var installDirectory = config?.InstallDirectory ?? HopConfig.DefaultInstallDirectory;
+        if (PathVariable.RemoveFromMachine(installDirectory))
+        {
+            output.WriteLine($"Removed {installDirectory} from PATH.");
+        }
+
         if (RemoveFiles(installDirectory))
         {
             output.WriteLine($"{installDirectory} will be deleted at the next restart, because this program runs from it.");

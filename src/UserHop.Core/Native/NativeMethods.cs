@@ -155,6 +155,13 @@ internal static unsafe partial class NativeMethods
 
     public const int AsfwAny = -1;
 
+    public static readonly nint HwndBroadcast = 0xFFFF;
+    public const uint WmSettingChange = 0x001A;
+    public const uint SmtoAbortIfHung = 0x0002;
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint SendMessageTimeout(nint window, uint message, nuint wParam, string lParam, uint flags, uint timeout, out nuint result);
+
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool AllowSetForegroundWindow(int processId);
