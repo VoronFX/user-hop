@@ -6,23 +6,9 @@ internal static class Installer
 {
     private static readonly string[] s_files = [HopConfig.WorkerFileName, HopConfig.CliFileName];
 
-    public static void Install(IReadOnlyList<string> userNames, bool addToPath, TextWriter output)
+    public static void Install(bool addToPath, TextWriter output)
     {
         RequireElevation();
-        var users = userNames.Select(Account.Resolve).DistinctBy(user => user.Sid).ToList();
-        if (users.Count < 2)
-        {
-            throw new UserHopException("Name at least two different accounts.");
-        }
-
-        var administrators = Account.GetLocalAdministrators();
-        var notAdministrators = users.Where(user => !administrators.Contains(user.Sid)).ToList();
-        if (notAdministrators.Count > 0)
-        {
-            throw new UserHopException(
-                $"Task mode needs every account to be a direct member of the local Administrators group. Not members: {string.Join(", ", notAdministrators)}.");
-        }
-
         var installDirectory = HopConfig.DefaultInstallDirectory;
         CopyFiles(installDirectory);
         output.WriteLine($"Installed to {installDirectory}.");
@@ -31,36 +17,14 @@ internal static class Installer
             output.WriteLine("Added it to PATH; 'userhop' works in terminals opened from now on.");
         }
 
-        var previous = HopConfig.Load();
-        var config = new HopConfig([.. users.Select(user => user.Sid)], installDirectory);
-        config.Save();
+        new HopConfig(installDirectory).Save();
         SecretStore.EnsureCreated();
         AuditLog.Register();
 
-        var scheduler = TaskScheduler.Connect();
-        foreach (var user in users)
-        {
-            scheduler.Register(
-                TaskDefinition.FolderName,
-                TaskDefinition.TaskName(user.Sid),
-                TaskDefinition.Xml(user, config.WorkerPath),
-                user,
-                TaskDefinition.Sddl(user.Sid));
-            output.WriteLine($"Set up {user.QualifiedName}.");
-        }
-
-        foreach (var removed in previous?.Users.Except(config.Users) ?? [])
-        {
-            scheduler.DeleteTask(TaskDefinition.FolderPath, TaskDefinition.TaskName(removed));
-            SecretStore.DeleteOwnedBy(removed);
-            output.WriteLine($"Removed {removed}, which is no longer listed.");
-        }
-
         output.WriteLine();
-        Setup.Run(onDesktop: false, output);
-        output.WriteLine();
-        output.WriteLine("Each other user: sign in and run 'userhop setup' once to get your shortcuts.");
-        output.WriteLine("The first switch to each user asks for that user's password once.");
+        output.WriteLine("Next, each person who wants to hop runs this from their own account, once per target:");
+        output.WriteLine("  userhop add <user>");
+        output.WriteLine("It creates the shortcut and asks for that user's password. Only administrator accounts can hop.");
     }
 
     public static void Uninstall(TextWriter output)
@@ -68,15 +32,15 @@ internal static class Installer
         RequireElevation();
         var config = HopConfig.Load();
         var scheduler = TaskScheduler.Connect();
-        foreach (var user in config?.Users ?? [])
+        foreach (var task in scheduler.ListTaskNames(TaskDefinition.FolderPath))
         {
-            scheduler.DeleteTask(TaskDefinition.FolderPath, TaskDefinition.TaskName(user));
+            scheduler.DeleteTask(TaskDefinition.FolderPath, task);
         }
 
         scheduler.DeleteFolder(TaskDefinition.FolderName);
         HopConfig.Delete();
         AuditLog.Unregister();
-        Shortcuts.RemoveRecorded();
+        Shortcuts.RemoveAll();
         output.WriteLine("Removed the scheduled tasks, settings, stored passwords and your shortcuts.");
         output.WriteLine("Other users can delete their shortcuts from Start > UserHop.");
 

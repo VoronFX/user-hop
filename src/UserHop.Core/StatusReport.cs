@@ -34,23 +34,40 @@ internal static class StatusReport
         var elevated = Account.IsCurrentProcessElevated;
         var problems = new List<string>();
 
-        output.WriteLine($"Installed in {config.InstallDirectory} (task mode).");
+        output.WriteLine($"Installed in {config.InstallDirectory}.");
         CheckInstallFolder(config, problems);
-        CheckOwnTask(config, caller, problems);
+        var hasTask = CheckOwnTask(config, caller, problems);
         if (Registry.LocalMachine.OpenSubKey(PasswordlessKeyPath)?.GetValue("DevicePasswordLessBuildVersion") is 2)
         {
             problems.Add("Windows Hello sign-in is required for Microsoft accounts on this PC, so their passwords may not work for switching. Turn off 'Only allow Windows Hello sign-in' in Settings > Accounts > Sign-in options.");
         }
 
         output.WriteLine();
-        output.WriteLine("Users:");
-        foreach (var sid in config.Users)
+        output.WriteLine("Your hops:");
+        if (!hasTask)
         {
-            output.WriteLine($"  {DescribeUser(sid, caller, elevated, problems)}");
+            output.WriteLine("  None yet. Set one up with 'userhop add <user>'.");
         }
-
-        if (!elevated)
+        else if (elevated)
         {
+            var targets = SecretStore.ListTargets(caller.Sid);
+            if (targets.Count == 0)
+            {
+                output.WriteLine("  No stored passwords. Set up a hop with 'userhop add <user>'.");
+            }
+
+            foreach (var target in targets)
+            {
+                output.WriteLine($"  {DescribeHop(caller, target, problems)}");
+            }
+        }
+        else
+        {
+            foreach (var shortcut in Shortcuts.List())
+            {
+                output.WriteLine($"  {Path.GetFileNameWithoutExtension(shortcut)}");
+            }
+
             output.WriteLine();
             output.WriteLine("Run this from a terminal opened with 'Run as administrator' to also check the stored passwords.");
         }
@@ -71,44 +88,35 @@ internal static class StatusReport
         return false;
     }
 
-    private static string DescribeUser(SecurityIdentifier sid, Account caller, bool elevated, List<string> problems)
+    private static string DescribeHop(Account caller, SecurityIdentifier sid, List<string> problems)
     {
-        Account account;
+        Account target;
         try
         {
-            account = Account.FromSid(sid);
+            target = Account.FromSid(sid);
         }
         catch (UserHopException)
         {
-            problems.Add($"The account {sid} no longer exists. Run 'userhop install' again with the current accounts.");
+            problems.Add($"A stored password belongs to an account that no longer exists ({sid}). Remove it with 'userhop remove {sid}'.");
             return $"{sid}: deleted account";
         }
 
-        var session = Sessions.FindSessionOf(account) is { } sessionId
+        var session = Sessions.FindSessionOf(target) is { } sessionId
             ? sessionId == Sessions.ConsoleSessionId ? "signed in, on screen" : "signed in"
             : "signed out";
-        if (account.Sid == caller.Sid)
-        {
-            return $"{account.Name} (you): {session}";
-        }
-
-        var shortcut = File.Exists(Path.Combine(Shortcuts.StartMenuFolder, Shortcuts.FileName(account)))
+        var shortcut = File.Exists(Path.Combine(Shortcuts.StartMenuFolder, Shortcuts.FileName(target)))
             ? "shortcut in Start"
-            : "no shortcut (run 'userhop setup')";
-        return $"{account.Name}: {session}; {shortcut}; {DescribePassword(caller, account, elevated, problems)}";
+            : $"no shortcut (run 'userhop add {target.Name}')";
+        return $"{target.Name}: {session}; {shortcut}; {DescribePassword(caller, target, problems)}";
     }
 
-    private static string DescribePassword(Account caller, Account target, bool elevated, List<string> problems)
+    private static string DescribePassword(Account caller, Account target, List<string> problems)
     {
-        if (!elevated)
-        {
-            return "password not checked";
-        }
-
         using var password = SecretStore.Read(caller.Sid, target.Sid);
         if (password is null)
         {
-            return "no stored password (asked on the first switch)";
+            problems.Add($"The stored password of {target.Name} can no longer be decrypted. Run 'userhop password {target.Name}'.");
+            return "stored password unreadable";
         }
 
         var error = Credentials.Validate(target, password);
@@ -152,16 +160,20 @@ internal static class StatusReport
         }
     }
 
-    private static void CheckOwnTask(HopConfig config, Account caller, List<string> problems)
+    // Returns false if the caller has no task yet, which is normal before their first 'add'.
+    private static bool CheckOwnTask(HopConfig config, Account caller, List<string> problems)
     {
         var xml = TaskScheduler.Connect().GetTaskXml(TaskDefinition.FolderPath, TaskDefinition.TaskName(caller.Sid));
         if (xml is null)
         {
-            problems.Add($"The UserHop task for {caller.Name} is missing. Run 'userhop install' again.");
+            return false;
         }
-        else if (!xml.Contains(System.Security.SecurityElement.Escape(config.WorkerPath), StringComparison.OrdinalIgnoreCase))
+
+        if (!xml.Contains(System.Security.SecurityElement.Escape(config.WorkerPath), StringComparison.OrdinalIgnoreCase))
         {
-            problems.Add($"The UserHop task for {caller.Name} doesn't run {config.WorkerPath}. Run 'userhop install' again.");
+            problems.Add($"Your UserHop task doesn't run {config.WorkerPath}. An admin can fix it with 'userhop uninstall' and 'userhop install'; then add your hops again.");
         }
+
+        return true;
     }
 }

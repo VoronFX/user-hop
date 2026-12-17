@@ -40,6 +40,25 @@ internal static unsafe class SecretStore
         key.SetValue(target.Value, Protect(password, target), RegistryValueKind.Binary);
     }
 
+    // Returns true if a password was stored.
+    public static bool Delete(SecurityIdentifier owner, SecurityIdentifier target)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"{KeyPath}\{owner}", writable: true);
+        if (key?.GetValue(target.Value) is null)
+        {
+            return false;
+        }
+
+        key.DeleteValue(target.Value);
+        return true;
+    }
+
+    public static IReadOnlyList<SecurityIdentifier> ListTargets(SecurityIdentifier owner)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"{KeyPath}\{owner}");
+        return [.. (key?.GetValueNames() ?? []).Select(name => SidText.TryParse(name, out var sid) ? sid : null).OfType<SecurityIdentifier>()];
+    }
+
     // Binding the blob to the target stops a stored value from being moved to another target.
     private static byte[] Entropy(SecurityIdentifier target) => Encoding.UTF8.GetBytes($"UserHop/v1/{target}");
 

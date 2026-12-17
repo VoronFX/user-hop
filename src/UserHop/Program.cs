@@ -14,6 +14,12 @@ internal static class Program
                 return 0;
             }
 
+            if (args is [HopTask.RegisterVerb, var sid])
+            {
+                HopTask.RegisterForCurrentUser(sid);
+                return 0;
+            }
+
             if (args is ["hop", var target])
             {
                 _ = Launcher.Request(WorkerOperation.Hop, target);

@@ -19,7 +19,7 @@ internal static class TaskDefinition
         <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
           <RegistrationInfo>
             <Author>UserHop</Author>
-            <Description>Lets {SecurityElement.Escape(user.QualifiedName)} switch to other UserHop users without a password or UAC prompt. Started by UserHop shortcuts.</Description>
+            <Description>Lets {SecurityElement.Escape(user.QualifiedName)} switch to accounts whose passwords they stored with UserHop, without a password or UAC prompt. Started by UserHop shortcuts.</Description>
           </RegistrationInfo>
           <Principals>
             <Principal id="Author">

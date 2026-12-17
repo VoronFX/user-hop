@@ -9,6 +9,7 @@ public sealed class WorkerRequestTests
     [Theory]
     [InlineData(WorkerOperation.Hop, "hop:" + Sid)]
     [InlineData(WorkerOperation.SetPassword, "password:" + Sid)]
+    [InlineData(WorkerOperation.Forget, "forget:" + Sid)]
     internal void RoundTripsThroughTheTaskArgument(WorkerOperation operation, string expectedArgument)
     {
         var request = new WorkerRequest(operation, new SecurityIdentifier(Sid));

@@ -33,38 +33,73 @@ internal static class Shortcuts
             Save(path, target, config, icon);
         }
 
+        WriteRecord(ReadRecord().Union(paths, StringComparer.OrdinalIgnoreCase));
         return new CreatedShortcut(target, paths, icon is not null);
     }
 
-    public static void Record(IEnumerable<string> paths)
+    // Returns true if any shortcut to the target was deleted.
+    public static bool Remove(Account target)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(KeyPath);
-        key.SetValue(CreatedValueName, paths.ToArray(), RegistryValueKind.MultiString);
-    }
-
-    public static void RemoveRecorded()
-    {
-        using (var key = Registry.CurrentUser.OpenSubKey(KeyPath, writable: true))
+        var record = ReadRecord();
+        var removed = record.Where(path => string.Equals(Path.GetFileName(path), FileName(target), StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var path in removed)
         {
-            foreach (var path in key?.GetValue(CreatedValueName) as string[] ?? [])
-            {
-                File.Delete(path);
-            }
-
-            key?.DeleteValue(CreatedValueName, throwOnMissingValue: false);
+            File.Delete(path);
         }
 
-        DeleteFolderIfEmpty(StartMenuFolder);
+        WriteRecord(record.Except(removed, StringComparer.OrdinalIgnoreCase));
+        File.Delete(Path.Combine(IconFolder, $"{target.Sid.Value}.ico"));
+        DeleteEmptyFolders();
+        return removed.Count > 0;
+    }
+
+    // Shortcuts UserHop created that still exist.
+    public static IReadOnlyList<string> List() => [.. ReadRecord().Where(File.Exists)];
+
+    public static void RemoveAll()
+    {
+        foreach (var path in ReadRecord())
+        {
+            File.Delete(path);
+        }
+
+        WriteRecord([]);
         if (Directory.Exists(IconFolder))
         {
             foreach (var icon in Directory.EnumerateFiles(IconFolder, "S-1-*.ico"))
             {
                 File.Delete(icon);
             }
-
-            DeleteFolderIfEmpty(IconFolder);
-            DeleteFolderIfEmpty(Path.GetDirectoryName(IconFolder)!);
         }
+
+        DeleteEmptyFolders();
+    }
+
+    private static string[] ReadRecord()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(KeyPath);
+        return key?.GetValue(CreatedValueName) as string[] ?? [];
+    }
+
+    private static void WriteRecord(IEnumerable<string> paths)
+    {
+        var values = paths.ToArray();
+        using var key = Registry.CurrentUser.CreateSubKey(KeyPath);
+        if (values.Length == 0)
+        {
+            key.DeleteValue(CreatedValueName, throwOnMissingValue: false);
+        }
+        else
+        {
+            key.SetValue(CreatedValueName, values, RegistryValueKind.MultiString);
+        }
+    }
+
+    private static void DeleteEmptyFolders()
+    {
+        DeleteFolderIfEmpty(StartMenuFolder);
+        DeleteFolderIfEmpty(IconFolder);
+        DeleteFolderIfEmpty(Path.GetDirectoryName(IconFolder)!);
     }
 
     private static string? CreateIcon(Account target)

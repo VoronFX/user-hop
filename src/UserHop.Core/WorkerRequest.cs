@@ -6,6 +6,7 @@ internal enum WorkerOperation
 {
     Hop,
     SetPassword,
+    Forget,
 }
 
 // What the launcher asks the elevated worker to do, passed through the scheduled task as a single
@@ -16,9 +17,18 @@ internal readonly record struct WorkerRequest(WorkerOperation Operation, Securit
 
     private const string HopToken = "hop";
     private const string PasswordToken = "password";
+    private const string ForgetToken = "forget";
 
-    public string ToTaskArgument() =>
-        $"{(Operation == WorkerOperation.Hop ? HopToken : PasswordToken)}:{Target.Value}";
+    public string ToTaskArgument()
+    {
+        var token = Operation switch
+        {
+            WorkerOperation.Hop => HopToken,
+            WorkerOperation.SetPassword => PasswordToken,
+            _ => ForgetToken,
+        };
+        return $"{token}:{Target.Value}";
+    }
 
     public static bool TryParse(IReadOnlyList<string> args, out WorkerRequest request)
     {
@@ -33,6 +43,7 @@ internal readonly record struct WorkerRequest(WorkerOperation Operation, Securit
         {
             HopToken => WorkerOperation.Hop,
             PasswordToken => WorkerOperation.SetPassword,
+            ForgetToken => WorkerOperation.Forget,
             _ => null,
         };
 

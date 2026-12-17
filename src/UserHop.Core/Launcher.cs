@@ -8,16 +8,16 @@ internal static class Launcher
     public static StageTimer Request(WorkerOperation operation, string targetNameOrSid)
     {
         var timer = new StageTimer();
-        var config = HopConfig.Load() ?? throw new UserHopException("UserHop isn't installed on this computer.");
+        _ = HopConfig.LoadInstalled();
         var caller = Account.Current;
         var target = Account.Resolve(targetNameOrSid);
         timer.Mark("settings");
 
         // The worker checks again; checking here too gives a clear message without starting it.
-        var denial = Authorization.Check(config.Users, caller.Sid, target.Sid, Sessions.CurrentSessionId, Sessions.ConsoleSessionId);
+        var denial = Authorization.Check(caller.Sid, target.Sid, Sessions.CurrentSessionId, Sessions.ConsoleSessionId);
         if (denial != HopDenial.None)
         {
-            throw new UserHopException(Authorization.Describe(denial, caller, target));
+            throw new UserHopException(Authorization.Describe(denial, target));
         }
 
         timer.Mark("checks");
@@ -39,7 +39,7 @@ internal static class Launcher
         }
         catch (Exception e) when (TaskScheduler.IsNotFound(e))
         {
-            throw new UserHopException($"The UserHop task for {caller} is missing. An admin can recreate it with 'userhop install'.", e);
+            throw new UserHopException($"You haven't set up UserHop yet. Run 'userhop add {target.Name}' in a terminal.", e);
         }
 
         timer.Mark("task start request");

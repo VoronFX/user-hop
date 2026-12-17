@@ -4,8 +4,8 @@ using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
 
-// Runs elevated, started by the caller's scheduled task. Everything it acts on comes from the
-// admin-only config and the caller's own identity; the request only names the target.
+// Runs elevated, started by the caller's scheduled task. It acts as the caller, on the caller's own
+// stored passwords; the request only names the target.
 internal static class Worker
 {
     private const int MaxPasswordAttempts = 3;
@@ -14,7 +14,7 @@ internal static class Worker
     {
         Missing,
         Rejected,
-        Change,
+        SetUp,
     }
 
     public static void Run(WorkerRequest request)
@@ -30,29 +30,42 @@ internal static class Worker
             throw new UserHopException("This part of UserHop is started by its scheduled task and needs that task's admin rights.");
         }
 
-        var config = HopConfig.Load() ?? throw new UserHopException("UserHop isn't installed on this computer.");
+        _ = HopConfig.LoadInstalled();
         var caller = Account.Current;
         var target = Account.FromSid(request.Target);
-        var denial = Authorization.Check(config.Users, caller.Sid, target.Sid, Sessions.CurrentSessionId, Sessions.ConsoleSessionId);
+        var denial = Authorization.Check(caller.Sid, target.Sid, Sessions.CurrentSessionId, Sessions.ConsoleSessionId);
         if (denial != HopDenial.None)
         {
-            var message = Authorization.Describe(denial, caller, target);
+            var message = Authorization.Describe(denial, target);
             AuditLog.Warning(AuditEvent.RequestDenied, $"Denied a request from {caller.QualifiedName} for {target.QualifiedName}: {message}");
             throw new UserHopException(message);
         }
 
         timer.Mark("checks");
-        if (request.Operation == WorkerOperation.Hop)
+        switch (request.Operation)
         {
-            Hop(caller, target, timer);
-        }
-        else
-        {
-            using var password = PromptAndStore(caller, target, PasswordReason.Change);
-            if (password is not null)
-            {
-                Dialogs.Information("Password saved", $"UserHop will use the new password when {caller} switches to {target}.");
-            }
+            case WorkerOperation.Hop:
+                Hop(caller, target, timer);
+                break;
+
+            case WorkerOperation.SetPassword:
+                using (var password = PromptAndStore(caller, target, PasswordReason.SetUp))
+                {
+                    if (password is not null)
+                    {
+                        Dialogs.Information("Password saved", $"You can now switch to {target} without entering a password.");
+                    }
+                }
+
+                break;
+
+            case WorkerOperation.Forget:
+                if (SecretStore.Delete(caller.Sid, target.Sid))
+                {
+                    AuditLog.Information(AuditEvent.PasswordDeleted, $"{caller.QualifiedName} deleted the stored password of {target.QualifiedName}.");
+                }
+
+                break;
         }
     }
 
@@ -114,9 +127,8 @@ internal static class Worker
     {
         var message = reason switch
         {
-            PasswordReason.Missing => $"Enter the password of {target}. UserHop stores it encrypted for {caller} and switches without asking next time.",
             PasswordReason.Rejected => $"Windows rejected the stored password of {target}; it may have changed. Enter the current password.",
-            _ => $"Enter the current password of {target}.",
+            _ => $"Enter the password of {target}. UserHop stores it encrypted for {caller} and switches without asking next time.",
         };
 
         var previousError = 0;

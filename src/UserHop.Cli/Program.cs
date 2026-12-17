@@ -12,18 +12,21 @@ internal static class Program
             switch (command.Verb)
             {
                 case CliVerb.Install:
-                    Installer.Install(command.Users, command.AddToPath, Console.Out);
+                    Installer.Install(command.AddToPath, Console.Out);
                     break;
                 case CliVerb.Uninstall:
                     Installer.Uninstall(Console.Out);
                     break;
-                case CliVerb.Setup:
-                    Setup.Run(command.OnDesktop, Console.Out);
+                case CliVerb.Add:
+                    Hops.Add(command.User!, command.OnDesktop, Console.Out);
+                    break;
+                case CliVerb.Remove:
+                    Hops.Remove(command.User!, Console.Out);
                     break;
                 case CliVerb.Status:
                     return StatusReport.Write(Console.Out) ? 0 : 1;
                 case CliVerb.Hop:
-                    var timer = Launcher.Request(WorkerOperation.Hop, command.Users[0]);
+                    var timer = Launcher.Request(WorkerOperation.Hop, command.User!);
                     if (command.Timing)
                     {
                         Console.WriteLine($"Launcher: {timer}. Task start requested at {DateTime.Now:HH:mm:ss.fff}.");
@@ -32,7 +35,7 @@ internal static class Program
 
                     break;
                 case CliVerb.Password:
-                    _ = Launcher.Request(WorkerOperation.SetPassword, command.Users[0]);
+                    _ = Launcher.Request(WorkerOperation.SetPassword, command.User!);
                     Console.WriteLine("A password prompt opens on this screen.");
                     break;
                 default:
