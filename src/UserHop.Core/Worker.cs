@@ -76,7 +76,7 @@ internal static class Worker
             switch (request.Operation)
             {
                 case WorkerOperation.Hop:
-                    Hop(ui, caller, target, callerSession, timer);
+                    Hop(ui, caller, target, callerSession, runningAsSystem, timer);
                     break;
 
                 case WorkerOperation.SetPassword:
@@ -117,7 +117,7 @@ internal static class Worker
     }
 
     // Into the caller's session: onto the screen, or into their Remote Desktop connection.
-    private static void Hop(IWorkerUi ui, Account caller, Account target, uint callerSession, StageTimer timer)
+    private static void Hop(IWorkerUi ui, Account caller, Account target, uint callerSession, bool runningAsSystem, StageTimer timer)
     {
         var targetSession = Sessions.FindSessionOf(target);
         timer.Mark("find session");
@@ -130,35 +130,53 @@ internal static class Worker
             return;
         }
 
-        var password = ReadStored(caller, target) ?? PromptAndStore(ui, caller, target, PasswordReason.Missing);
-        timer.Mark("password");
+        var password = ReadStored(caller, target);
         try
         {
+            // As SYSTEM, WTSConnectSession doesn't check the password at all, so a saved password that
+            // has since changed must be caught here, or changing it wouldn't stop the hop.
+            if (password is not null && runningAsSystem)
+            {
+                var error = Credentials.Validate(target, password);
+                if (error == ErrorLogonFailure)
+                {
+                    password.Dispose();
+                    password = RetryRejected(ui, caller, target);
+                    if (password is null)
+                    {
+                        return;
+                    }
+                }
+                else if (error != 0)
+                {
+                    throw Failure(caller, target, error);
+                }
+            }
+
+            password ??= PromptAndStore(ui, caller, target, PasswordReason.Missing);
+            timer.Mark("password");
             if (password is null)
             {
                 return;
             }
 
-            var error = Sessions.Connect(sessionId, callerSession, password);
-            if (error == ErrorLogonFailure)
+            var result = Sessions.Connect(sessionId, callerSession, password);
+            if (result == ErrorLogonFailure)
             {
-                AuditLog.Warning(AuditEvent.PasswordRejected, $"Windows rejected the saved password of {target.QualifiedName}.");
                 password.Dispose();
-                password = PromptAndStore(ui, caller, target, PasswordReason.Rejected);
+                password = RetryRejected(ui, caller, target);
                 if (password is null)
                 {
                     return;
                 }
 
-                error = Sessions.Connect(sessionId, callerSession, password);
+                result = Sessions.Connect(sessionId, callerSession, password);
             }
 
             timer.Mark("switch");
-            if (error != 0)
+            if (result != 0)
             {
-                var reason = new Win32Exception(error).Message;
-                AuditLog.Error(AuditEvent.HopFailed, $"{caller.QualifiedName} couldn't switch to {target.QualifiedName}: {reason}");
-                throw new UserHopException($"Couldn't switch to {target}: {reason}");
+                throw Failure(caller, target, result);
             }
 
             AuditLog.Information(AuditEvent.Hopped, $"{caller.QualifiedName} switched to {target.QualifiedName}. Timings: {timer}.");
@@ -167,6 +185,19 @@ internal static class Worker
         {
             password?.Dispose();
         }
+    }
+
+    private static SecretBuffer? RetryRejected(IWorkerUi ui, Account caller, Account target)
+    {
+        AuditLog.Warning(AuditEvent.PasswordRejected, $"Windows rejected the saved password of {target.QualifiedName}.");
+        return PromptAndStore(ui, caller, target, PasswordReason.Rejected);
+    }
+
+    private static UserHopException Failure(Account caller, Account target, int error)
+    {
+        var reason = new Win32Exception(error).Message;
+        AuditLog.Error(AuditEvent.HopFailed, $"{caller.QualifiedName} couldn't switch to {target.QualifiedName}: {reason}");
+        return new UserHopException($"Couldn't switch to {target}: {reason}");
     }
 
     // UserHop never switches with an empty password, so an empty stored value counts as missing.

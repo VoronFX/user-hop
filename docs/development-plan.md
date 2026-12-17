@@ -46,6 +46,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 3. The worker finds the target's session, reads the saved password and calls `WTSConnectSession(target, caller's session)`: onto the screen, or into the caller's Remote Desktop connection. Whether the target may be used remotely is Windows' decision (tested: the PC's screen stays locked).
    - **Target not signed in:** the caller's session is disconnected to the sign-in screen.
    - **No saved password, or Windows rejects it:** the worker shows the Windows credential prompt, checks the new password with `LogonUser`, stores it and retries.
+   - **SYSTEM tasks** check the saved password with `LogonUser` before switching: as SYSTEM, `WTSConnectSession` ignores the password, so without the check a changed password wouldn't stop the hop.
 
 ## 3. Storage
 
