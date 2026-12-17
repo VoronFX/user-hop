@@ -27,6 +27,10 @@ internal static class HopRecords
 
     public static bool Contains(SecurityIdentifier target) => List().Contains(target);
 
+    // The targets that still exist, by name.
+    public static IReadOnlyList<Account> ListAccounts() =>
+        [.. List().Select(Account.TryFromSid).OfType<Account>().OrderBy(account => account.Name, StringComparer.OrdinalIgnoreCase)];
+
     public static void Add(SecurityIdentifier target)
     {
         MigrateFromShortcuts();

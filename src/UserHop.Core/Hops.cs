@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace UserHop;
 
 // A hop exists when its caller has stored the target's password: knowing it is the permission.
@@ -30,6 +32,7 @@ internal static class Hops
         var icon = shortcut.HasAccountPicture ? "with their account picture" : "with the default icon (no account picture)";
         output.WriteLine($"Created 'Switch to {target.Name}' {icon} in Start > UserHop. To pin it, right-click it and choose Pin to taskbar.");
         DescribeHotkey(target, output);
+        UpdateJumpList(config, output);
 
         _ = Launcher.Request(WorkerOperation.SetPassword, target.Sid.Value);
         output.WriteLine($"Enter {target.Name}'s password in the prompt that opens. If you cancel, the first switch asks again.");
@@ -37,12 +40,13 @@ internal static class Hops
 
     public static void Remove(string targetNameOrSid, TextWriter output)
     {
-        _ = HopConfig.LoadInstalled();
+        var config = HopConfig.LoadInstalled();
         var caller = Account.Current;
         var target = Account.Resolve(targetNameOrSid);
 
         var removedShortcut = Shortcuts.Remove(target);
         HopRecords.Remove(target.Sid);
+        UpdateJumpList(config, output);
         if (HopTask.GetKind(caller) is not null)
         {
             _ = Launcher.Request(WorkerOperation.Forget, target.Sid.Value);
@@ -86,6 +90,19 @@ internal static class Hops
         return HopRecords.Contains(target.Sid)
             ? target
             : throw new UserHopException($"You have no hop to {target.Name}. Set one up with 'userhop add {target.Name}'.");
+    }
+
+    // The jump list is a convenience; failing to update it mustn't fail the hop setup.
+    private static void UpdateJumpList(HopConfig config, TextWriter output)
+    {
+        try
+        {
+            JumpList.Update(config);
+        }
+        catch (COMException e)
+        {
+            output.WriteLine($"Couldn't update the UserHop jump list: {e.Message}");
+        }
     }
 
     private static void EnsureHotkeyIsFree(Account target, Hotkey hotkey)

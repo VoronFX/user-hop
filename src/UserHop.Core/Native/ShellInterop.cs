@@ -10,6 +10,11 @@ internal static class ShellIds
 {
     public static readonly Guid ShellLinkClass = new("00021401-0000-0000-c000-000000000046");
     public static readonly Guid ShellLink = new("000214f9-0000-0000-c000-000000000046");
+    public static readonly Guid DestinationListClass = new("77f10cf0-3db5-4966-b520-b7c54fd35ed6");
+    public static readonly Guid CustomDestinationList = new("6332debf-87b5-4670-90c0-5e57b408a49e");
+    public static readonly Guid EnumerableObjectCollectionClass = new("2d3468c1-36a7-43b6-ac24-d3f02fd9607a");
+    public static readonly Guid ObjectCollection = new("5632b1a4-e38a-400a-928a-d4cd63230295");
+    public static readonly Guid ObjectArray = new("92ca9dcd-5622-4bba-a805-5e9f541bd8c9");
 }
 
 [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
@@ -90,6 +95,46 @@ internal partial interface IPropertyStore
 internal readonly record struct PropertyKey(Guid FormatId, uint PropertyId)
 {
     public static readonly PropertyKey AppUserModelId = new(new Guid("9f4c2855-9f79-4b39-a8d0-e1d42de1d5f3"), 5);
+    public static readonly PropertyKey Title = new(new Guid("f29f85e0-4ff9-1068-ab91-08002b27b3d9"), 2);
+}
+
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
+[Guid("6332debf-87b5-4670-90c0-5e57b408a49e")]
+internal partial interface ICustomDestinationList
+{
+    void SetAppID(string appId);
+
+    void BeginList(out uint minSlots, in Guid riid, out nint removedDestinations);
+
+    void AppendCategory();
+
+    void AppendKnownCategory();
+
+    void AddUserTasks(IObjectArray tasks);
+
+    void CommitList();
+
+    void GetRemovedDestinations();
+
+    void DeleteList(string appId);
+
+    void AbortList();
+}
+
+[GeneratedComInterface]
+[Guid("92ca9dcd-5622-4bba-a805-5e9f541bd8c9")]
+internal partial interface IObjectArray
+{
+    void GetCount();
+
+    void GetAt();
+}
+
+[GeneratedComInterface]
+[Guid("5632b1a4-e38a-400a-928a-d4cd63230295")]
+internal partial interface IObjectCollection : IObjectArray
+{
+    void AddObject(IShellLinkW item);
 }
 
 // The 64-bit PROPVARIANT layout; UserHop ships only for x64 and ARM64.

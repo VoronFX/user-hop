@@ -41,6 +41,19 @@ internal sealed record Account(SecurityIdentifier Sid, string Domain, string Nam
         }
     }
 
+    // Null for an account that no longer exists.
+    public static Account? TryFromSid(SecurityIdentifier sid)
+    {
+        try
+        {
+            return FromSid(sid);
+        }
+        catch (UserHopException)
+        {
+            return null;
+        }
+    }
+
     public static Account Resolve(string nameOrSid)
     {
         if (nameOrSid.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase))

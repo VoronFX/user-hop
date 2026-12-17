@@ -256,6 +256,53 @@ internal static unsafe partial class NativeMethods
     public const int IdYes = 6;
     public static readonly nint TdWarningIcon = 0xFFFF;
 
+    // Picker dialog. TASKDIALOGCONFIG and TASKDIALOG_BUTTON are byte-packed (pshpack1 in CommCtrl.h).
+    public const int TdfAllowDialogCancellation = 0x0008;
+    public const int TdfUseCommandLinks = 0x0010;
+    public const int TdcbfCancelButton = 0x0008;
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public struct TaskDialogButton
+    {
+        public int ButtonId;
+        public char* Text;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public struct TaskDialogConfig
+    {
+        public uint Size;
+        public nint Owner;
+        public nint Instance;
+        public int Flags;
+        public int CommonButtons;
+        public char* WindowTitle;
+        public nint MainIcon;
+        public char* MainInstruction;
+        public char* Content;
+        public uint ButtonCount;
+        public TaskDialogButton* Buttons;
+        public int DefaultButton;
+        public uint RadioButtonCount;
+        public nint RadioButtons;
+        public int DefaultRadioButton;
+        public char* VerificationText;
+        public char* ExpandedInformation;
+        public char* ExpandedControlText;
+        public char* CollapsedControlText;
+        public nint FooterIcon;
+        public char* Footer;
+        public nint Callback;
+        public nint CallbackData;
+        public uint Width;
+    }
+
+    [LibraryImport("comctl32.dll")]
+    public static partial int TaskDialogIndirect(TaskDialogConfig* config, out int button, nint radioButton, nint verificationChecked);
+
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int SetCurrentProcessExplicitAppUserModelID(string appId);
+
     // COM
     public const uint ClsctxInprocServer = 0x1;
 

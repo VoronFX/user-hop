@@ -27,6 +27,12 @@ internal static class Program
                 return 2;
             }
 
+            if (args is [])
+            {
+                Picker.Run();
+                return 0;
+            }
+
             if (args is [SessionHelper.Verb])
             {
                 return SessionHelper.Run();
@@ -46,7 +52,7 @@ internal static class Program
 
             Dialogs.Error(
                 "UserHop was started with unexpected arguments",
-                "Shortcuts should run: UserHop.exe hop <user>. For setup commands, run 'userhop help' in a terminal.");
+                "Shortcuts run UserHop.exe without arguments, or with: hop <user>. For setup commands, run 'userhop help' in a terminal.");
             return 2;
         }
         catch (UserHopException e)

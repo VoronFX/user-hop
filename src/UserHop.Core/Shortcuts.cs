@@ -12,6 +12,7 @@ internal static class Shortcuts
 {
     private const string KeyPath = @"Software\UserHop";
     private const string CreatedValueName = "Shortcuts";
+    private const string AppShortcutFileName = "UserHop.lnk";
 
     public static string StartMenuFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "UserHop");
 
@@ -66,6 +67,33 @@ internal static class Shortcuts
 
     // Shortcuts UserHop created that still exist.
     public static IReadOnlyList<string> List() => [.. ReadRecord().Where(File.Exists)];
+
+    // An item for the jump list: switches to the target, with their account picture when there is one.
+    public static IShellLinkW CreateHopLink(Account target, HopConfig config)
+    {
+        var icon = Path.Combine(IconFolder, $"{target.Sid.Value}.ico");
+        return CreateLink(
+            config, $"hop {target.Sid.Value}", $"Switch to {target.Name} with UserHop", File.Exists(icon) ? icon : null, appUserModelId: null, title: $"Switch to {target.Name}");
+    }
+
+    // The "UserHop" shortcut in Start: pinned, it shows the jump list of hops on right-click, and a
+    // click hops directly or offers a choice.
+    public static void EnsureAppShortcut(HopConfig config)
+    {
+        var path = Path.Combine(StartMenuFolder, AppShortcutFileName);
+        _ = Directory.CreateDirectory(StartMenuFolder);
+        var link = CreateLink(config, string.Empty, "Switch users with UserHop", icon: null, JumpList.AppUserModelId, title: null);
+        ((IPersistFile)link).Save(path, remember: true);
+        WriteRecord(ReadRecord().Union([path], StringComparer.OrdinalIgnoreCase));
+    }
+
+    public static void RemoveAppShortcut()
+    {
+        var path = Path.Combine(StartMenuFolder, AppShortcutFileName);
+        File.Delete(path);
+        WriteRecord(ReadRecord().Except([path], StringComparer.OrdinalIgnoreCase));
+        DeleteEmptyFolders();
+    }
 
     public static void RemoveAll()
     {
@@ -128,35 +156,48 @@ internal static class Shortcuts
 
     private static void Save(string path, Account target, HopConfig config, string? icon, Hotkey? hotkey)
     {
-        var link = ComObjects.Create<IShellLinkW>(ShellIds.ShellLinkClass, ShellIds.ShellLink);
-        link.SetPath(config.WorkerPath);
-        link.SetArguments($"hop {target.Sid.Value}");
-        link.SetWorkingDirectory(config.InstallDirectory);
-        link.SetDescription($"Switch to {target.Name} with UserHop");
-        if (icon is not null)
-        {
-            link.SetIconLocation(icon, 0);
-        }
-
+        // A distinct ID per target keeps pinned shortcuts from merging on the taskbar.
+        var link = CreateLink(config, $"hop {target.Sid.Value}", $"Switch to {target.Name} with UserHop", icon, appUserModelId: $"UserHop.Hop.{target.Sid.Value}", title: null);
         if (hotkey is { } keys)
         {
             link.SetHotkey(keys.Value);
         }
 
-        // A distinct ID per target keeps pinned shortcuts from merging on the taskbar.
-        var appUserModelId = Marshal.StringToCoTaskMemUni($"UserHop.Hop.{target.Sid.Value}");
+        ((IPersistFile)link).Save(path, remember: true);
+    }
+
+    private static IShellLinkW CreateLink(HopConfig config, string arguments, string description, string? icon, string? appUserModelId, string? title)
+    {
+        var link = ComObjects.Create<IShellLinkW>(ShellIds.ShellLinkClass, ShellIds.ShellLink);
+        link.SetPath(config.WorkerPath);
+        link.SetArguments(arguments);
+        link.SetWorkingDirectory(config.InstallDirectory);
+        link.SetDescription(description);
+        link.SetIconLocation(icon ?? config.WorkerPath, 0);
+
+        var properties = (IPropertyStore)link;
+        SetString(properties, PropertyKey.AppUserModelId, appUserModelId);
+        SetString(properties, PropertyKey.Title, title);
+        properties.Commit();
+        return link;
+    }
+
+    private static void SetString(IPropertyStore properties, PropertyKey key, string? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        var text = Marshal.StringToCoTaskMemUni(value);
         try
         {
-            var properties = (IPropertyStore)link;
-            properties.SetValue(PropertyKey.AppUserModelId, PropVariant.FromString(appUserModelId));
-            properties.Commit();
+            properties.SetValue(key, PropVariant.FromString(text));
         }
         finally
         {
-            Marshal.FreeCoTaskMem(appUserModelId);
+            Marshal.FreeCoTaskMem(text);
         }
-
-        ((IPersistFile)link).Save(path, remember: true);
     }
 
     private static void DeleteFolderIfEmpty(string folder)

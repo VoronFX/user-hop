@@ -40,6 +40,7 @@ internal static class Installer
         scheduler.DeleteFolder(TaskDefinition.FolderName);
         HopConfig.Delete();
         AuditLog.Unregister();
+        JumpList.Delete();
         Shortcuts.RemoveAll();
         output.WriteLine("Removed the scheduled tasks, settings, stored passwords and your shortcuts.");
         output.WriteLine("Other users can delete their shortcuts from Start > UserHop.");
