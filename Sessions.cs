@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using static UserSwitcher.NativeMethods;
+using static UserHop.NativeMethods;
 
-namespace UserSwitcher;
+namespace UserHop;
 
 internal static class Sessions
 {

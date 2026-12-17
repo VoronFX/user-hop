@@ -1,6 +1,6 @@
 {
   "profiles": {
-    "UserSwitcher": {
+    "UserHop": {
       "commandName": "Project",
       "commandLineArgs": "--PasswordFile user.txt"
     }

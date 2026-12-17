@@ -1,4 +1,4 @@
-using UserSwitcher;
+using UserHop;
 
 try
 {
@@ -16,7 +16,7 @@ try
 }
 catch (Exception e)
 {
-    NativeMethods.MessageBox(0, e.Message, "User Switcher", NativeMethods.MbIconError);
+    NativeMethods.MessageBox(0, e.Message, "UserHop", NativeMethods.MbIconError);
     return 1;
 }
 

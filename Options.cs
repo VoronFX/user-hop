@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace UserSwitcher;
+namespace UserHop;
 
 internal sealed record Options(string PasswordFile, string? Password, int? SessionId)
 {

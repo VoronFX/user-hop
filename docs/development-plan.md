@@ -162,7 +162,7 @@ In task mode, the per-user encryption means another admin who reads the key stil
 
 ## 11. Phases
 
-0. **Spikes S1–S4. Rename UserSwitcher to UserHop** (project, namespace, exe).
+0. **Spikes S1–S4.**
 1. **Core and task mode:**
    - Shared core, launcher, task worker, task-mode secret store, `install` / `uninstall` / `password`, Event Log.
    - Unit tests for argument parsing, authorization and config.

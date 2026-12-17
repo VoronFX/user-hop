@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace UserSwitcher;
+namespace UserHop;
 
 internal static partial class NativeMethods
 {

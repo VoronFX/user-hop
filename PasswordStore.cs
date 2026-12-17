@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace UserSwitcher;
+namespace UserHop;
 
 internal static class PasswordStore
 {
