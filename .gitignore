@@ -3,9 +3,4 @@ obj/
 .vs/
 *.user
 
-# Encrypted password files, Task Scheduler exports and shortcuts are machine-specific
-*.txt
-*.xml
-*.lnk
-
 artifacts/
