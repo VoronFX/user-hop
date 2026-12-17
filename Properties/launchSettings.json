@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "UserSwitcher": {
+      "commandName": "Project",
+      "commandLineArgs": "--PasswordFile user.txt"
+    }
+  }
+}
