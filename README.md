@@ -92,9 +92,11 @@ dotnet test
 .\build\publish.ps1 -Runtime win-arm64   # needs the ARM64 C++ build tools
 ```
 
+The integration tests in `tests/integration` install and uninstall the published build, so they need an administrator and a PC without UserHop; [docs/manual-tests.md](docs/manual-tests.md) describes them.
+
 `UserHop.exe` is the windowless app that shortcuts and tasks run; `userhop.com` is the console app. The `.com` name makes `userhop` in a terminal run the console app.
 
-[docs/development-plan.md](docs/development-plan.md) covers the design and decisions; [docs/manual-tests.md](docs/manual-tests.md) lists the tests that need real accounts.
+[docs/development-plan.md](docs/development-plan.md) covers the design and decisions.
 
 ## License
 

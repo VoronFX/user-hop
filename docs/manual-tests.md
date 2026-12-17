@@ -1,6 +1,14 @@
 # Manual tests
 
-Real hops can't run in automated tests: they switch the screen and need real passwords. Run this list before a release, on a machine with two admin accounts, A and B, and a standard account C, all signed in. Check the Application event log (source `UserHop`) after each step.
+Run this list before a release, on a machine with two admin accounts, A and B, and a standard account C, all signed in. Check the Application event log (source `UserHop`) after each step.
+
+Most of it is automated in `tests/integration`, against the published exes in `artifacts\win-x64\UserHop`:
+
+- `AdminTests.ps1`, run by CI and from any administrator terminal on a PC without UserHop: 1–3, 4 and 14 without the switch, 15, 16 and 17 from the command line, setting the hotkey in 24, 32 with the file kept in use by a UserHop process, the Settings entry's values in 33, and 38–40.
+- `SwitchingTests.ps1 -Target <B>`, run as administrator as A with B signed in: 4, 8, 10, 11 and 12 (with a SYSTEM task for A instead of C's), 14, 18–21, 25, the one-click switch in 30, the piped password in 35, and 36. It asks for B's password once and fills UserHop's prompts with it; the screen switches back and forth for about five minutes.
+- After an interrupted run, run either with `-Cleanup`.
+
+Still manual: 5–7, 9 and 11 from a real standard account, 13, 22–23, pressing the hotkey in 24, 26–29, 31, the Settings window in 33, 34 and 37.
 
 ## Install
 
