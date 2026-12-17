@@ -19,7 +19,7 @@ internal static unsafe partial class NativeMethods
     [StructLayout(LayoutKind.Sequential)]
     public struct WtsSessionInfo
     {
-        public int SessionId;
+        public uint SessionId;
         public nint WinStationName;
         public int State;
     }
@@ -30,7 +30,7 @@ internal static unsafe partial class NativeMethods
 
     [LibraryImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool WTSQuerySessionInformation(nint server, int sessionId, int infoClass, out nint buffer, out uint bytesReturned);
+    public static partial bool WTSQuerySessionInformation(nint server, uint sessionId, int infoClass, out nint buffer, out uint bytesReturned);
 
     [LibraryImport("wtsapi32.dll")]
     public static partial void WTSFreeMemory(nint memory);
@@ -41,7 +41,7 @@ internal static unsafe partial class NativeMethods
 
     [LibraryImport("wtsapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool WTSDisconnectSession(nint server, int sessionId, [MarshalAs(UnmanagedType.Bool)] bool wait);
+    public static partial bool WTSDisconnectSession(nint server, uint sessionId, [MarshalAs(UnmanagedType.Bool)] bool wait);
 
     [LibraryImport("kernel32.dll")]
     public static partial uint WTSGetActiveConsoleSessionId();

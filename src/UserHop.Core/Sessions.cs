@@ -11,7 +11,7 @@ internal static class Sessions
     public static uint CurrentSessionId =>
         ProcessIdToSessionId((uint)Environment.ProcessId, out var sessionId) ? sessionId : throw new Win32Exception();
 
-    public static int? FindSessionOf(Account account)
+    public static uint? FindSessionOf(Account account)
     {
         if (!WTSEnumerateSessions(WtsCurrentServerHandle, 0, 1, out var sessions, out var count))
         {
@@ -43,13 +43,13 @@ internal static class Sessions
     // Moves the target's session to the destination: the session on screen, or a Remote Desktop
     // connection, where Windows decides whether the target may be used remotely. Returns the Win32 error
     // code, so callers can react to a rejected password.
-    public static unsafe int Connect(int sessionId, uint destinationSessionId, SecretBuffer password) =>
-        WTSConnectSession((uint)sessionId, destinationSessionId, password.Pointer, wait: true) ? 0 : Marshal.GetLastPInvokeError();
+    public static unsafe int Connect(uint sessionId, uint destinationSessionId, SecretBuffer password) =>
+        WTSConnectSession(sessionId, destinationSessionId, password.Pointer, wait: true) ? 0 : Marshal.GetLastPInvokeError();
 
     // A session with a screen attached, local or remote; session 0 and disconnected ones have none.
     public static unsafe bool IsActive(uint sessionId)
     {
-        if (!WTSQuerySessionInformation(WtsCurrentServerHandle, (int)sessionId, WtsConnectState, out var buffer, out _))
+        if (!WTSQuerySessionInformation(WtsCurrentServerHandle, sessionId, WtsConnectState, out var buffer, out _))
         {
             return false;
         }
@@ -79,13 +79,13 @@ internal static class Sessions
     // Explicit, because a worker running as SYSTEM is in session 0, not the caller's session.
     private static void DisconnectConsole()
     {
-        if (!WTSDisconnectSession(WtsCurrentServerHandle, (int)ConsoleSessionId, wait: true))
+        if (!WTSDisconnectSession(WtsCurrentServerHandle, ConsoleSessionId, wait: true))
         {
             throw new Win32Exception();
         }
     }
 
-    private static string? Query(int sessionId, int infoClass)
+    private static string? Query(uint sessionId, int infoClass)
     {
         if (!WTSQuerySessionInformation(WtsCurrentServerHandle, sessionId, infoClass, out var buffer, out _))
         {

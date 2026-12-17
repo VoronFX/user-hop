@@ -100,7 +100,7 @@ internal static class OneTimeHop
     }
 
     // Returns the last Win32 error, or null if cancelled. Attempts are capped against account lockout.
-    private static int? PromptAndSwitch(Account target, int sessionId, uint destinationSessionId)
+    private static int? PromptAndSwitch(Account target, uint sessionId, uint destinationSessionId)
     {
         var error = 0;
         for (var attempt = 0; attempt < Credentials.MaxAttempts; attempt++)

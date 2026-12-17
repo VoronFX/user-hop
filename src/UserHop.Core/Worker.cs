@@ -65,7 +65,7 @@ internal static class Worker
 
             var targetName = target?.QualifiedName ?? request.Target.Value;
             var callerSession = runningAsSystem
-                ? Sessions.FindSessionOf(caller) is { } session ? (uint)session : uint.MaxValue
+                ? Sessions.FindSessionOf(caller) ?? uint.MaxValue
                 : Sessions.CurrentSessionId;
             var callerSessionIsActive = Sessions.IsActive(callerSession);
             if (callerSessionIsActive && runningAsSystem)
