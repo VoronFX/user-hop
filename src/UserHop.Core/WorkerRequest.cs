@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Security.Principal;
 
 namespace UserHop;
@@ -17,8 +16,6 @@ internal readonly record struct WorkerRequest(WorkerOperation Operation, Securit
 
     private const string HopToken = "hop";
     private const string PasswordToken = "password";
-
-    private static readonly SearchValues<char> s_sidCharacters = SearchValues.Create("0123456789-");
 
     public string ToTaskArgument() =>
         $"{(Operation == WorkerOperation.Hop ? HopToken : PasswordToken)}:{Target.Value}";
@@ -39,31 +36,12 @@ internal readonly record struct WorkerRequest(WorkerOperation Operation, Securit
             _ => null,
         };
 
-        if (parts.Length != 2 || operation is null || !TryParseSid(parts[1], out var target))
+        if (parts.Length != 2 || operation is null || !SidText.TryParse(parts[1], out var target))
         {
             return false;
         }
 
         request = new WorkerRequest(operation.Value, target);
         return true;
-    }
-
-    private static bool TryParseSid(string value, out SecurityIdentifier sid)
-    {
-        sid = null!;
-        if (!value.StartsWith("S-1-", StringComparison.Ordinal) || value.AsSpan(4).ContainsAnyExcept(s_sidCharacters))
-        {
-            return false;
-        }
-
-        try
-        {
-            sid = new SecurityIdentifier(value);
-            return sid.Value == value;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
     }
 }
