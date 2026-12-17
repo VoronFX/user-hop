@@ -74,7 +74,7 @@ internal static class StatusReport
         if (!elevated && targets.Count > 0)
         {
             output.WriteLine();
-            output.WriteLine("Run this from a terminal opened with 'Run as administrator' to also check the stored passwords.");
+            output.WriteLine("Run this from a terminal opened with 'Run as administrator' to also check the saved passwords.");
         }
 
         output.WriteLine();
@@ -137,9 +137,9 @@ internal static class StatusReport
 
         if (passwordCheck != PasswordCheck.None)
         {
-            parts.Add(!isStored ? "no stored password (asked on the next hop)"
+            parts.Add(!isStored ? "no saved password (asked on the next switch)"
                 : passwordCheck == PasswordCheck.Validate ? DescribePassword(caller, target, problems)
-                : "password stored for SYSTEM, checked on the next hop");
+                : "password saved for SYSTEM, checked on the next switch");
         }
 
         return $"{target.Name}: {string.Join("; ", parts)}";
@@ -150,18 +150,18 @@ internal static class StatusReport
         using var password = SecretStore.Read(caller.Sid, target.Sid);
         if (password is null)
         {
-            problems.Add($"The stored password of {target.Name} can no longer be decrypted. Run 'userhop password {target.Name}'.");
-            return "stored password unreadable";
+            problems.Add($"The saved password of {target.Name} can no longer be decrypted. Run 'userhop password {target.Name}'.");
+            return "saved password unreadable";
         }
 
         var error = Credentials.Validate(target, password);
         if (error == 0)
         {
-            return "stored password works";
+            return "saved password works";
         }
 
-        problems.Add($"Windows rejects the stored password of {target.Name}. The next switch asks for the current one, or run 'userhop password {target.Name}'.");
-        return $"stored password rejected: {new Win32Exception(error).Message}";
+        problems.Add($"Windows rejects the saved password of {target.Name}. The next switch asks for the current one, or run 'userhop password {target.Name}'.");
+        return $"saved password rejected: {new Win32Exception(error).Message}";
     }
 
     private static void CheckInstallFolder(HopConfig config, List<string> problems)

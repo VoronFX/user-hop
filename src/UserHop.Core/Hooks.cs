@@ -17,7 +17,7 @@ internal static class Hooks
             using var process = Start(command, HookKind.PreHop);
             if (process is not null && !process.WaitForExit(s_preHopTimeout))
             {
-                AuditLog.Warning(AuditEvent.HookFailed, $"The PreHop command didn't finish within {s_preHopTimeout.TotalSeconds:0} seconds; hopping anyway.");
+                AuditLog.Warning(AuditEvent.HookFailed, $"The PreHop command didn't finish within {s_preHopTimeout.TotalSeconds:0} seconds; switching anyway.");
             }
         }
     }

@@ -55,8 +55,8 @@ internal static class Hops
         }
 
         output.WriteLine(removedShortcut
-            ? $"Removed the hop to {target.Name}: its shortcut and stored password."
-            : $"Removed the stored password of {target.Name}, if there was one. There was no shortcut to delete.");
+            ? $"Removed the hop to {target.Name}: its shortcut and saved password."
+            : $"Removed the saved password of {target.Name}, if there was one. There was no shortcut to delete.");
     }
 
     // A null hotkey removes it.

@@ -34,7 +34,7 @@ internal static class Installer
         UninstallEntry.Write(config);
 
         output.WriteLine();
-        output.WriteLine("Next, each person who wants to hop opens UserHop from Start in their own account, or runs:");
+        output.WriteLine("Next, each person who wants to switch accounts opens UserHop from Start in their own account, or runs:");
         output.WriteLine("  userhop add <user>");
         output.WriteLine("Either way, it creates a shortcut and asks for that user's password once.");
     }
@@ -56,7 +56,7 @@ internal static class Installer
         JumpList.Delete();
         Shortcuts.RemoveAppShortcut();
         Shortcuts.RemoveAll();
-        output.WriteLine("Removed the scheduled tasks, settings, stored passwords and your shortcuts.");
+        output.WriteLine("Removed the scheduled tasks, settings, saved passwords and your shortcuts.");
         output.WriteLine("Other users can delete their shortcuts from Start > UserHop.");
 
         var installDirectory = config?.InstallDirectory ?? HopConfig.DefaultInstallDirectory;

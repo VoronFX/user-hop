@@ -6,7 +6,7 @@ using static UserHop.Native.NativeMethods;
 namespace UserHop;
 
 // Runs elevated, started by the caller's scheduled task: as the caller (the default for admins) or as
-// SYSTEM (standard accounts, or admins who chose it). It acts on the caller's own stored passwords;
+// SYSTEM (standard accounts, or admins who chose it). It acts on the caller's own saved passwords;
 // the request only names the target.
 internal static class Worker
 {
@@ -93,7 +93,7 @@ internal static class Worker
                 case WorkerOperation.Forget:
                     if (SecretStore.Delete(caller.Sid, target.Sid))
                     {
-                        AuditLog.Information(AuditEvent.PasswordDeleted, $"{caller.QualifiedName} deleted the stored password of {target.QualifiedName}.");
+                        AuditLog.Information(AuditEvent.PasswordDeleted, $"{caller.QualifiedName} deleted the saved password of {target.QualifiedName}.");
                     }
 
                     break;
@@ -142,7 +142,7 @@ internal static class Worker
             var error = Sessions.Connect(sessionId, callerSession, password);
             if (error == ErrorLogonFailure)
             {
-                AuditLog.Warning(AuditEvent.PasswordRejected, $"Windows rejected the stored password of {target.QualifiedName}.");
+                AuditLog.Warning(AuditEvent.PasswordRejected, $"Windows rejected the saved password of {target.QualifiedName}.");
                 password.Dispose();
                 password = PromptAndStore(ui, caller, target, PasswordReason.Rejected);
                 if (password is null)
@@ -188,8 +188,8 @@ internal static class Worker
     {
         var message = reason switch
         {
-            PasswordReason.Rejected => $"Windows rejected the stored password of {target}; it may have changed. Enter the current password.",
-            _ => $"Enter the password of {target}. UserHop stores it encrypted for {caller} and switches without asking next time.",
+            PasswordReason.Rejected => $"Windows rejected the saved password of {target}; it may have changed. Enter the current password.",
+            _ => $"Enter the password of {target}. UserHop saves it encrypted for {caller} and switches without asking next time.",
         };
 
         var previousError = 0;
@@ -205,7 +205,7 @@ internal static class Worker
             if (previousError == 0)
             {
                 SecretStore.Write(caller.Sid, target.Sid, password);
-                AuditLog.Information(AuditEvent.PasswordStored, $"{caller.QualifiedName} stored the password of {target.QualifiedName}.");
+                AuditLog.Information(AuditEvent.PasswordStored, $"{caller.QualifiedName} saved the password of {target.QualifiedName}.");
                 return password;
             }
 

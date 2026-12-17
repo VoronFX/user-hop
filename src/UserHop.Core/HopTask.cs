@@ -60,7 +60,7 @@ internal static class HopTask
         output.WriteLine(
             !isAdministrator ? "Setting up UserHop for your account needs an administrator: ask one to enter their password in the prompt."
             : existing is null ? "Setting up UserHop for your account; approve the administrator prompt once."
-            : $"Switching your UserHop task to run as {(wanted == TaskKind.System ? "SYSTEM" : "you")}; approve the administrator prompt. Your stored passwords are cleared and asked again on the next hop.");
+            : $"Switching your UserHop task to run as {(wanted == TaskKind.System ? "SYSTEM" : "you")}; approve the administrator prompt. Your saved passwords are cleared; each is asked for again on the next switch.");
 
         Process process;
         try

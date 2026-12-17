@@ -25,10 +25,10 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 
 8. Hop A → B → A with the shortcuts: no prompts. Event 1000 each time, with timings.
 9. As C, hop to A with the shortcut: no prompt, the switch is made by SYSTEM. Event 1000 names C as the caller.
-10. Change B's password, then hop from A: the prompt says the stored password was rejected; the new one switches. Events: 1004, 1003, 1000. Repeat from a SYSTEM task (C to A after changing A's password): the prompt appears on C's screen.
+10. Change B's password, then hop from A: the prompt says the saved password was rejected; the new one switches. Events: 1004, 1003, 1000. Repeat from a SYSTEM task (C to A after changing A's password): the prompt appears on C's screen.
 11. Sign B out, then hop from A to B: the screen goes to the sign-in screen. Event 1001. Repeat from C's SYSTEM task.
 12. With the network off, run `userhop password B` as A for a Microsoft-account B: the password is accepted and stored.
-13. As A: `userhop remove C`. The shortcut and icon are gone, the stored password is deleted (event 1007), and `userhop status` (elevated) no longer lists C.
+13. As A: `userhop remove C`. The shortcut and icon are gone, the saved password is deleted (event 1007), and `userhop status` (elevated) no longer lists C.
 
 ## Refusals
 
@@ -57,7 +57,7 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 27. On a PC without UserHop installed, from the unzipped release in a normal terminal: `userhop to B` shows the administrator prompt, then B's password prompt, and switches. Nothing is saved: there's no `HKLM\SOFTWARE\UserHop`. Cancelling either prompt prints "Cancelled.". From standard account C, `userhop to A` works the same way after an administrator approves the prompt.
 28. In an administrator terminal: `userhop to B --password <B's password>` switches with no prompts; a wrong password fails with the Windows error. `echo <password> | userhop to B --password -` switches too, and `--password -` without piped input asks without echoing. In a normal terminal `--password` is refused.
 29. A shortcut to `UserHop.exe to B` switches without a console window: through the task with a hop set up, otherwise as in 27. `UserHop.exe to A` as A says "You're already signed in as A." without an administrator prompt.
-30. With A's hop to B set up, `userhop to B --password ...` in an administrator terminal switches once and leaves A's stored password unchanged.
+30. With A's hop to B set up, `userhop to B --password ...` in an administrator terminal switches once and leaves A's saved password unchanged.
 
 ## Uninstall
 

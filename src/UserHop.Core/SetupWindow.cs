@@ -132,7 +132,7 @@ internal static class SetupWindow
         var askKind = !hasTask && Account.GetLocalAdministrators().Contains(caller.Sid);
         return new WizardPage
         {
-            Instruction = $"Hop to {target.Name}",
+            Instruction = $"Add a hop to {target.Name}",
             Content = hasTask
                 ? $"Creates 'Switch to {target.Name}' in Start, then asks for {target.Name}'s password."
                 : $"Creates 'Switch to {target.Name}' in Start, then asks for {target.Name}'s password. Your account's first hop needs an administrator to approve it once.",
@@ -184,7 +184,7 @@ internal static class SetupWindow
         buttons.Add(new("Remove this hop\nDeletes its shortcuts and saved password", _ => ConfirmRemove(config, target)));
         return new WizardPage
         {
-            Instruction = $"Hop to {target.Name}",
+            Instruction = $"Your hop to {target.Name}",
             Content = Shortcuts.GetHotkey(target) is { } hotkey
                 ? $"Hotkey: {hotkey}. To change it, open the shortcut's Properties."
                 : "No hotkey. To set one, open the shortcut's Properties in Start > UserHop.",

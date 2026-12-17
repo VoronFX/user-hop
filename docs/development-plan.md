@@ -22,7 +22,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 
 - **The worker** accepts only those exact argument formats, and the form must match its identity: a SYSTEM worker requires the caller argument, a worker running as the caller rejects it. It checks that the caller's session is the one on screen and that the target isn't the caller, then hops, stores a password or forgets one.
 - **A SYSTEM worker can't show windows** (session 0 has no visible desktop). It starts `UserHop.exe ui` in the caller's session as the caller, writes one request to its standard input and reads the answer from its standard output: a password, or nothing for messages. The pipes are anonymous; nothing listens.
-- **Changing a caller's task kind clears their stored passwords:** the new identity can't decrypt the old ones.
+- **Changing a caller's task kind clears their saved passwords:** the new identity can't decrypt the old ones.
 
 ### Commands
 
@@ -30,9 +30,9 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 |---|---|---|
 | `userhop install [--add-to-path]` | Admin, once per PC | Copies the program to Program Files, creates the password key and the event source |
 | `userhop add <user> [--desktop] [--system \| --as-me]` | Each person who wants to hop | Creates their task if needed (one UAC prompt), the "Switch to <user>" shortcut, and asks for `<user>`'s password. The option changes the task kind. |
-| `userhop remove <user>` | The caller | Deletes the shortcut and the stored password |
+| `userhop remove <user>` | The caller | Deletes the shortcut and the saved password |
 | `userhop password <user>` | The caller | Asks for and stores a new password |
-| `userhop status` | Anyone | Checks the installation; elevated, also checks each stored password |
+| `userhop status` | Anyone | Checks the installation; elevated, also checks each saved password |
 | `userhop to <user> [--timing] [--password <pw> | -]` | The caller | Switches; shortcuts run `UserHop.exe hop <SID>`, an argument kept stable so taskbar pins keep working. Without a hop set up, or with `--password`, switches once like `tscon`: admin rights and the password now, nothing saved, no install needed; `-` reads the password from piped input or an unechoed prompt. Without an admin terminal it elevates `UserHop.exe once <SID>`, which asks for the password itself |
 | `UserHop.exe to <user>` | The caller | The same without a console window, for your own shortcuts and scripts; no `--password` |
 | `userhop hotkey <user> <keys \| none>` | The caller | Sets the hotkey on the Start menu shortcut (also `add --hotkey`) |
@@ -43,9 +43,9 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 
 1. The shortcut runs `UserHop.exe hop <target SID>` (unelevated, no window).
 2. The launcher runs the user's PreHop hook, if any, then starts the caller's task with `hop:<target SID>`.
-3. The worker finds the target's session, reads the stored password and calls `WTSConnectSession(target, caller's session)`: onto the screen, or into the caller's Remote Desktop connection. Whether the target may be used remotely is Windows' decision (tested: the PC's screen stays locked).
+3. The worker finds the target's session, reads the saved password and calls `WTSConnectSession(target, caller's session)`: onto the screen, or into the caller's Remote Desktop connection. Whether the target may be used remotely is Windows' decision (tested: the PC's screen stays locked).
    - **Target not signed in:** the caller's session is disconnected to the sign-in screen.
-   - **No stored password, or Windows rejects it:** the worker shows the Windows credential prompt, checks the new password with `LogonUser`, stores it and retries.
+   - **No saved password, or Windows rejects it:** the worker shows the Windows credential prompt, checks the new password with `LogonUser`, stores it and retries.
 
 ## 3. Storage
 
@@ -62,7 +62,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 - **Task access:** only the caller (plus Administrators and SYSTEM) can see and run their task.
 - **Worker input:** one strictly parsed argument; canonical SIDs only.
 - **Passwords:** only passwords that `LogonUser` accepts are stored. At most three attempts per prompt, so a stuck prompt can't lock the account out. Passwords never appear on a command line or in logs, and buffers are wiped after use.
-- **What a malicious program running as the user can do:** trigger a hop or a password prompt (a nuisance). It can't read stored passwords.
+- **What a malicious program running as the user can do:** trigger a hop or a password prompt (a nuisance). It can't read saved passwords.
 
 ## 5. Speed
 

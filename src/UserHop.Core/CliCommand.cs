@@ -30,25 +30,25 @@ internal sealed record CliCommand(
         Usage:
           userhop install [--add-to-path]     Install UserHop on this PC (run as administrator).
                                               --add-to-path lets you type 'userhop' in any new terminal.
-          userhop uninstall                   Remove UserHop, its tasks and stored passwords (run as administrator)
+          userhop uninstall                   Remove UserHop, its tasks and saved passwords (run as administrator)
           userhop add <user> [--desktop] [--hotkey <keys>] [--system | --as-me]
                                               Set up a hop to <user>: creates the shortcut and asks for their password.
                                               --hotkey sets keys such as Ctrl+Alt+1 (Ctrl or Alt, a letter, digit or F-key).
                                               --system makes your hop task run as SYSTEM, --as-me as you (admins only;
                                               the default). Standard accounts always use SYSTEM. Changing it clears
-                                              your stored passwords.
-          userhop remove <user>               Delete the shortcut and stored password for <user>
-          userhop status                      Check the installation (as administrator, also your stored passwords)
+                                              your saved passwords.
+          userhop remove <user>               Delete the shortcut and saved password for <user>
+          userhop status                      Check the installation (as administrator, also your saved passwords)
           userhop to <user> [--timing] [--password <password>]
                                               Switch to <user>. --timing prints how long each step took.
                                               Without a hop set up, or with --password, switches once and saves
                                               nothing; that needs administrator rights, like tscon. --password works
                                               only in an administrator terminal, and your shell history keeps it;
                                               --password - reads it from piped input, or asks without echoing it.
-          userhop password <user>             Update the stored password of <user>
+          userhop password <user>             Update the saved password of <user>
           userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>
           userhop hook <prehop | posthop> <command | none> [--to <user>]
-                                              Set or remove a command run before or after a hop, without admin
+                                              Set or remove a command run before or after switching, without admin
                                               rights: for every hop, or with --to only for hops to <user>
           userhop help                        Show this help
         """;
