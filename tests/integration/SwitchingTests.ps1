@@ -169,8 +169,8 @@ function Test-PromptOwner($Window, [string]$From) {
         $worker.SessionId -eq 0 -and (Invoke-CimMethod -InputObject $worker -MethodName GetOwnerSid).Sid -eq 'S-1-5-18'
 }
 
-# From: Worker for a task running as this account, Helper for a SYSTEM task. The helper's prompt has
-# been seen to take 25 seconds to appear.
+# From: Worker for a task running as this account, Helper for a SYSTEM task. The helper shows its prompt
+# in about 0.3 seconds, but UI Automation calls into it have taken up to 25 seconds here.
 function Wait-PasswordPrompt([string]$From = 'Worker') {
     $prompt = Find-Window $isPrompt -TimeoutSeconds $(if ($From -eq 'Helper') { 60 } else { 15 })
     Assert-True $prompt 'a password prompt'
