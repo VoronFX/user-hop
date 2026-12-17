@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 using static UserHop.Native.NativeMethods;
 using static UserHop.Native.ProcessMethods;
@@ -34,7 +35,9 @@ internal sealed class InSessionUi : IWorkerUi
     // while the message is still open.
     private static void Show(MessageRequest request)
     {
-        using var helper = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, SessionHelper.Verb) { RedirectStandardInput = true })!;
+        // The frame is binary; an encoding with a byte order mark would put one in front of it.
+        var start = new ProcessStartInfo(Environment.ProcessPath!, SessionHelper.Verb) { RedirectStandardInput = true, StandardInputEncoding = new UTF8Encoding(false) };
+        using var helper = Process.Start(start)!;
         helper.StandardInput.BaseStream.Write(HelperFrames.Encode(request));
         helper.StandardInput.Close();
     }
