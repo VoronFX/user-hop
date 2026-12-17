@@ -46,7 +46,7 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 ## Hotkeys, hooks and the jump list
 
 24. As A: `userhop hotkey B Ctrl+Alt+H`. Pressing Ctrl+Alt+H switches to B. `userhop hotkey C Ctrl+Alt+H` refuses because the keys are taken; `userhop hotkey B none` removes them. Setting a key in the shortcut's Properties shows up in `userhop status` run without admin rights.
-25. `userhop hook prehop "<command writing a file>"` and `userhop hook posthop "<another>" --to B`: on a hop to B both run, without admin rights; on a hop to C only the PreHop one. `status` lists them; `... none` removes them.
+25. `userhop hook prehop "<command writing a file>"` (with a quoted path containing spaces) and `userhop hook posthop "<another>" --to B`: on a hop to B both run, without admin rights; on a hop to C only the PreHop one. `status` lists them; `... none` removes them.
 26. Pin "UserHop" from Start > UserHop. Its right-click menu lists a "Switch to" task per hop, with each target's picture; with no hops it lists none.
 
 ## Setup window

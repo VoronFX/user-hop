@@ -33,16 +33,20 @@ internal static class Hooks
     private static IEnumerable<string> Commands(SecurityIdentifier target, HookKind kind) =>
         new[] { HopRecords.GetHook(null, kind), HopRecords.GetHook(target, kind) }.OfType<string>();
 
+    // cmd.exe doesn't understand the \" escaping ArgumentList would add to quotes in the command. With
+    // /s, it drops only the outer quotes added here and runs the command as typed.
+    public static ProcessStartInfo StartInfo(string command) =>
+        new(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /s /c \"{command}\"")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+        };
+
     private static Process? Start(string command, HookKind kind)
     {
         try
         {
-            return Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
-            {
-                ArgumentList = { "/d", "/c", command },
-                CreateNoWindow = true,
-                UseShellExecute = false,
-            });
+            return Process.Start(StartInfo(command));
         }
         catch (Win32Exception e)
         {
