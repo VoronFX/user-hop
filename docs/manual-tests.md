@@ -42,6 +42,12 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 18. `userhop hook prehop "<command writing a file>"` and `userhop hook posthop "<another>" --to B`: on a hop to B both run, without admin rights; on a hop to C only the PreHop one. `status` lists them; `... none` removes them.
 19. Pin "UserHop" from Start > UserHop. Its right-click menu lists a "Switch to" task per hop, with each target's picture. With one hop, a click switches directly; with two or more, a picker lists them and Cancel does nothing. After removing the last hop, the "UserHop" shortcut is gone.
 
+## One-time switches
+
+20. On a PC without UserHop installed, from the unzipped release in a normal terminal: `userhop to B` shows the administrator prompt, then B's password prompt, and switches. Nothing is saved: there's no `HKLM\SOFTWARE\UserHop`. Cancelling either prompt prints "Cancelled.". From standard account C, `userhop to A` works the same way after an administrator approves the prompt.
+21. In an administrator terminal: `userhop to B --password <B's password>` switches with no prompts; a wrong password fails with the Windows error. In a normal terminal `--password` is refused.
+22. With A's hop to B set up, `userhop to B --password ...` in an administrator terminal switches once and leaves A's stored password unchanged.
+
 ## Uninstall
 
-20. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone, along with the current user's shortcuts. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it.
+23. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone, along with the current user's shortcuts. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it.

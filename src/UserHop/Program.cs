@@ -44,6 +44,11 @@ internal static class Program
                 return 0;
             }
 
+            if (args is [OneTimeHop.Verb, var onceTarget])
+            {
+                return OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(onceTarget), password: null, new StageTimer()));
+            }
+
             if (args is ["hop", var target])
             {
                 _ = Launcher.Request(WorkerOperation.Hop, target);

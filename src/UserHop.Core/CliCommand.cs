@@ -23,7 +23,8 @@ internal sealed record CliCommand(
     HookKind? HookKind = null,
     string? Command = null,
     bool Timing = false,
-    bool AddToPath = false)
+    bool AddToPath = false,
+    string? Password = null)
 {
     public const string Usage = """
         Usage:
@@ -38,7 +39,11 @@ internal sealed record CliCommand(
                                               your stored passwords.
           userhop remove <user>               Delete the shortcut and stored password for <user>
           userhop status                      Check the installation (as administrator, also your stored passwords)
-          userhop to <user> [--timing]        Switch to <user>, optionally printing how long each step took
+          userhop to <user> [--timing] [--password <password>]
+                                              Switch to <user>. --timing prints how long each step took.
+                                              Without a hop set up, or with --password, switches once and saves
+                                              nothing; that needs administrator rights, like tscon. --password works
+                                              only in an administrator terminal, and your shell history keeps it.
           userhop password <user>             Update the stored password of <user>
           userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>
           userhop hook <prehop | posthop> <command | none> [--to <user>]
@@ -54,6 +59,11 @@ internal sealed record CliCommand(
             return ParseAdd(addTarget, options, args);
         }
 
+        if (args is ["to", var toTarget, .. var toOptions] && IsUserName(toTarget))
+        {
+            return ParseTo(toTarget, toOptions, args);
+        }
+
         return args switch
         {
             [] or ["help" or "-h" or "--help" or "/?"] => new CliCommand(CliVerb.Help),
@@ -62,8 +72,6 @@ internal sealed record CliCommand(
             ["uninstall"] => new CliCommand(CliVerb.Uninstall),
             ["remove", var user] when IsUserName(user) => new CliCommand(CliVerb.Remove, user),
             ["status"] => new CliCommand(CliVerb.Status),
-            ["to", var user] when IsUserName(user) => new CliCommand(CliVerb.Hop, user),
-            ["to", var user, "--timing"] when IsUserName(user) => new CliCommand(CliVerb.Hop, user, Timing: true),
             ["password", var user] when IsUserName(user) => new CliCommand(CliVerb.Password, user),
             ["hook", var kind, var command] => ParseHook(kind, command, null, args),
             ["hook", var kind, var command, "--to", var user] when IsUserName(user) => ParseHook(kind, command, user, args),
@@ -102,6 +110,28 @@ internal sealed record CliCommand(
         return new CliCommand(CliVerb.Add, user, onDesktop, taskKind, hotkey);
     }
 
+    private static CliCommand ParseTo(string user, string[] options, string[] args)
+    {
+        var timing = false;
+        string? password = null;
+        for (var i = 0; i < options.Length; i++)
+        {
+            switch (options[i])
+            {
+                case "--timing" when !timing:
+                    timing = true;
+                    break;
+                case "--password" when password is null && i + 1 < options.Length && options[i + 1].Length > 0:
+                    password = options[++i];
+                    break;
+                default:
+                    throw Unexpected(args);
+            }
+        }
+
+        return new CliCommand(CliVerb.Hop, user, Timing: timing, Password: password);
+    }
+
     private static CliCommand ParseHook(string kind, string command, string? user, string[] args)
     {
         HookKind? hookKind = kind switch
@@ -121,7 +151,7 @@ internal sealed record CliCommand(
             : throw new UserHopException($"'{keys}' isn't a hotkey Windows accepts. Use Ctrl or Alt, optionally Shift, then a letter, digit or F1–F24, for example Ctrl+Alt+1.");
 
     private static UserHopException Unexpected(string[] args) =>
-        new($"Unexpected arguments: {string.Join(' ', args)}{Environment.NewLine}{Environment.NewLine}{Usage}");
+        new($"Unexpected arguments: {string.Join(' ', args.Select((arg, i) => i > 0 && args[i - 1] == "--password" ? "***" : arg))}{Environment.NewLine}{Environment.NewLine}{Usage}");
 
     private static bool IsUserName(string value) => !value.StartsWith('-');
 }

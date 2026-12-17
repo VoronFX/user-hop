@@ -33,7 +33,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 | `userhop remove <user>` | The caller | Deletes the shortcut and the stored password |
 | `userhop password <user>` | The caller | Asks for and stores a new password |
 | `userhop status` | Anyone | Checks the installation; elevated, also checks each stored password |
-| `userhop to <user> [--timing]` | The caller | Switches; shortcuts run `UserHop.exe hop <SID>`, an argument kept stable so taskbar pins keep working |
+| `userhop to <user> [--timing] [--password <pw>]` | The caller | Switches; shortcuts run `UserHop.exe hop <SID>`, an argument kept stable so taskbar pins keep working. Without a hop set up, or with `--password`, switches once like `tscon`: admin rights and the password now, nothing saved, no install needed. Without an admin terminal it elevates `UserHop.exe once <SID>`, which asks for the password itself |
 | `userhop hotkey <user> <keys \| none>` | The caller | Sets the hotkey on the Start menu shortcut (also `add --hotkey`) |
 | `userhop hook <prehop \| posthop> <command \| none> [--to <user>]` | The caller | Commands run before or after a hop, unelevated: for every hop, or only for one target |
 | `userhop uninstall` | Admin | Removes all tasks (listed from Task Scheduler), settings, passwords, the event source and the caller's shortcuts |

@@ -56,6 +56,21 @@ public sealed class CliCommandTests
     }
 
     [Theory]
+    [InlineData(null, "to", "bob")]
+    [InlineData("s3cret", "to", "bob", "--password", "s3cret")]
+    [InlineData("-x", "to", "bob", "--timing", "--password", "-x")]
+    public void ParsesPasswords(string? expected, params string[] args) =>
+        Assert.Equal(expected, CliCommand.Parse(args).Password);
+
+    [Fact]
+    public void HidesThePasswordWhenRejectingArguments()
+    {
+        var error = Assert.Throws<UserHopException>(() => CliCommand.Parse(["to", "bob", "--password", "s3cret", "--fast"]));
+
+        Assert.DoesNotContain("s3cret", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(0x0631, "add", "bob", "--hotkey", "Ctrl+Alt+1")]
     [InlineData(0x0631, "add", "bob", "--desktop", "--hotkey", "ctrl+alt+1", "--system")]
     [InlineData(0x0648, "hotkey", "bob", "Ctrl+Alt+H")]
@@ -88,6 +103,10 @@ public sealed class CliCommandTests
     [InlineData("to")]
     [InlineData("to", "alice", "bob")]
     [InlineData("to", "bob", "--fast")]
+    [InlineData("to", "bob", "--password")]
+    [InlineData("to", "bob", "--password", "")]
+    [InlineData("to", "bob", "--password", "a", "--password", "b")]
+    [InlineData("to", "bob", "--timing", "--timing")]
     [InlineData("uninstall", "now")]
     [InlineData("setup")]
     [InlineData("register-task", "S-1-5-21-1-2-3-1001")]

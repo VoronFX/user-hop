@@ -1,0 +1,136 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using static UserHop.Native.NativeMethods;
+
+namespace UserHop;
+
+internal enum OneTimeResult
+{
+    Switched,
+    SignInScreen,
+    Cancelled,
+}
+
+// Switches once with a password given now, like tscon: no task, nothing saved, so it works whether or
+// not UserHop is installed. The Windows call needs admin rights.
+internal static class OneTimeHop
+{
+    public const string Verb = "once";
+
+    private const int MaxPasswordAttempts = 3;
+    private const int CancelledExitCode = 3;
+
+    // For a terminal without admin rights: UserHop.exe next to this program runs elevated and asks for
+    // the password itself, so the password never crosses the elevation boundary.
+    public static OneTimeResult RunElevated(Account target)
+    {
+        var worker = Path.Combine(AppContext.BaseDirectory, "UserHop.exe");
+        if (!File.Exists(worker))
+        {
+            throw new UserHopException($"UserHop.exe is missing from {AppContext.BaseDirectory}; it does the switch.");
+        }
+
+        Process process;
+        try
+        {
+            process = Process.Start(new ProcessStartInfo(worker)
+            {
+                Arguments = $"{Verb} {target.Sid.Value}",
+                UseShellExecute = true,
+                Verb = "runas",
+            })!;
+        }
+        catch (Win32Exception e)
+        {
+            throw new UserHopException(
+                e.NativeErrorCode == ErrorCancelled
+                    ? "Cancelled at the administrator prompt."
+                    : $"Couldn't open the administrator prompt: {e.Message}",
+                e);
+        }
+
+        using (process)
+        {
+            process.WaitForExit();
+            return process.ExitCode switch
+            {
+                0 => OneTimeResult.Switched,
+                CancelledExitCode => OneTimeResult.Cancelled,
+                _ => throw new UserHopException("UserHop.exe couldn't switch; it showed the reason."),
+            };
+        }
+    }
+
+    public static int ToExitCode(OneTimeResult result) => result == OneTimeResult.Cancelled ? CancelledExitCode : 0;
+
+    // With a null password, asks for it in the standard Windows dialog.
+    public static OneTimeResult Run(Account target, SecretBuffer? password, StageTimer timer)
+    {
+        if (!Account.IsCurrentProcessElevated)
+        {
+            throw new UserHopException("Switching without a saved password needs administrator rights.");
+        }
+
+        // By session rather than account: at a standard account's admin prompt, another account approves.
+        var currentSession = Sessions.CurrentSessionId;
+        if (currentSession != Sessions.ConsoleSessionId)
+        {
+            throw new UserHopException(Authorization.Describe(HopDenial.NotAtConsole, target));
+        }
+
+        var targetSession = Sessions.FindSessionOf(target);
+        if (targetSession == currentSession)
+        {
+            throw new UserHopException(Authorization.Describe(HopDenial.TargetIsCaller, target));
+        }
+
+        timer.Mark("checks");
+        var approver = Account.Current.QualifiedName;
+        if (targetSession is not { } sessionId)
+        {
+            AuditLog.Information(
+                AuditEvent.HoppedToSignInScreen, $"{approver} went to the sign-in screen because {target.QualifiedName} isn't signed in.");
+            Sessions.DisconnectConsole();
+            return OneTimeResult.SignInScreen;
+        }
+
+        var error = password is null ? PromptAndSwitch(target, sessionId) : Sessions.ConnectToConsole(sessionId, password);
+        timer.Mark("switch");
+        switch (error)
+        {
+            case null:
+                return OneTimeResult.Cancelled;
+            case 0:
+                AuditLog.Information(AuditEvent.Hopped, $"{approver} switched to {target.QualifiedName} once, with a password given for it. Timings: {timer}.");
+                return OneTimeResult.Switched;
+            default:
+                var reason = new Win32Exception(error.Value).Message;
+                AuditLog.Warning(AuditEvent.HopFailed, $"{approver} couldn't switch to {target.QualifiedName} once: {reason}");
+                throw new UserHopException($"Couldn't switch to {target}: {reason}");
+        }
+    }
+
+    // Returns the last Win32 error, or null if cancelled. Attempts are capped against account lockout.
+    private static int? PromptAndSwitch(Account target, int sessionId)
+    {
+        var error = 0;
+        for (var attempt = 0; attempt < MaxPasswordAttempts; attempt++)
+        {
+            using var password = PasswordPrompt.Show(
+                $"Enter the password of {target}. UserHop switches this once and doesn't save it.", target.QualifiedName, error);
+            if (password is null)
+            {
+                return null;
+            }
+
+            // UserHop never switches with an empty password.
+            error = password.Length == 0 ? ErrorLogonFailure : Sessions.ConnectToConsole(sessionId, password);
+            if (error != ErrorLogonFailure)
+            {
+                return error;
+            }
+        }
+
+        return error;
+    }
+}
