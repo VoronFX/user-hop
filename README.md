@@ -68,7 +68,7 @@ userhop hook <prehop | posthop> <command | none> [--to <user>]
 Switching to another account's session takes administrator rights and that account's password (the `WTSConnectSession` call behind `tscon`). UserHop provides both without prompting:
 
 - **Administrator rights:** setting up the first hop creates a scheduled task for your account that runs UserHop's worker elevated. Only your account, administrators and SYSTEM can see or start it. Standard accounts get a task that runs as SYSTEM.
-- **Passwords:** saved in `HKLM\SOFTWARE\UserHop\Secrets`, which only administrators and SYSTEM can read, and encrypted with DPAPI so only your task can decrypt them. UserHop saves a password only after Windows accepts it, and asks again when it changes.
+- **Passwords:** saved in `HKLM\SOFTWARE\UserHop\Secrets`, which only administrators and SYSTEM can read, and encrypted with DPAPI by your task. A task that runs as you is the only one that can decrypt them; for a SYSTEM task, any administrator could, since administrators can run programs as SYSTEM. UserHop saves a password only after Windows accepts it, and asks again when it changes.
 
 A hop starts your task, which connects the other account's session to your screen. UserHop adds about 50 ms to Windows' own 1–1.3 second switch.
 

@@ -52,7 +52,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 
 | Data | Where | Who can write | Who can read |
 |---|---|---|---|
-| Passwords | `HKLM\SOFTWARE\UserHop\Secrets\<caller SID>`, one value per target, DPAPI-encrypted with the target SID in the entropy: as the caller, or as SYSTEM for SYSTEM tasks | Administrators, SYSTEM | Administrators, SYSTEM; only the caller (or SYSTEM) can decrypt |
+| Passwords | `HKLM\SOFTWARE\UserHop\Secrets\<caller SID>`, one value per target, DPAPI-encrypted with the caller and target SIDs in the entropy: as the caller, or as SYSTEM for SYSTEM tasks | Administrators, SYSTEM | Administrators, SYSTEM; only the caller can decrypt, or for SYSTEM tasks SYSTEM, which any admin can run as |
 | Machine config: install folder | `HKLM\SOFTWARE\UserHop` | Administrators | Users |
 | Hop record: targets, per-target hooks (`Hops\<target SID>`); hooks for every hop; created shortcuts | `HKCU\Software\UserHop` | That user | That user |
 | Icons | `%LOCALAPPDATA%\UserHop\Icons` | That user | That user |

@@ -8,8 +8,8 @@ using static UserHop.Native.NativeMethods;
 namespace UserHop;
 
 // Task-mode password store. The key is readable only by SYSTEM and Administrators, so unelevated
-// programs can't read it; each value is also DPAPI-encrypted for the user who stored it, so another
-// admin who reads the key can't simply decrypt it.
+// programs can't read it. Each value is also DPAPI-encrypted by the caller's task: as the caller, so
+// another admin who reads the key can't simply decrypt it, or as SYSTEM, which any admin can run as.
 internal static unsafe class SecretStore
 {
     private const string KeyPath = HopConfig.KeyPath + @"\Secrets";
@@ -31,13 +31,13 @@ internal static unsafe class SecretStore
     public static SecretBuffer? Read(SecurityIdentifier owner, SecurityIdentifier target)
     {
         using var key = Registry.LocalMachine.OpenSubKey($@"{KeyPath}\{owner}");
-        return key?.GetValue(target.Value) is byte[] blob ? Unprotect(blob, target) : null;
+        return key?.GetValue(target.Value) is byte[] blob ? Unprotect(blob, owner, target) : null;
     }
 
     public static void Write(SecurityIdentifier owner, SecurityIdentifier target, SecretBuffer password)
     {
         using var key = Registry.LocalMachine.CreateSubKey($@"{KeyPath}\{owner}");
-        key.SetValue(target.Value, Protect(password, target), RegistryValueKind.Binary);
+        key.SetValue(target.Value, Protect(password, owner, target), RegistryValueKind.Binary);
     }
 
     // Returns true if a password was stored.
@@ -59,12 +59,12 @@ internal static unsafe class SecretStore
         return [.. (key?.GetValueNames() ?? []).Select(name => SidText.TryParse(name, out var sid) ? sid : null).OfType<SecurityIdentifier>()];
     }
 
-    // Binding the blob to the target stops a stored value from being moved to another target.
-    private static byte[] Entropy(SecurityIdentifier target) => Encoding.UTF8.GetBytes($"UserHop/v1/{target}");
+    // Binding the blob to its owner and target stops a stored value from being moved to another of either.
+    private static byte[] Entropy(SecurityIdentifier owner, SecurityIdentifier target) => Encoding.UTF8.GetBytes($"UserHop/v1/{owner}/{target}");
 
-    private static byte[] Protect(SecretBuffer password, SecurityIdentifier target)
+    private static byte[] Protect(SecretBuffer password, SecurityIdentifier owner, SecurityIdentifier target)
     {
-        var entropyBytes = Entropy(target);
+        var entropyBytes = Entropy(owner, target);
         fixed (byte* entropy = entropyBytes)
         {
             var input = new DataBlob { Size = password.Length * sizeof(char), Data = (byte*)password.Pointer };
@@ -86,9 +86,9 @@ internal static unsafe class SecretStore
         }
     }
 
-    private static SecretBuffer? Unprotect(byte[] blob, SecurityIdentifier target)
+    private static SecretBuffer? Unprotect(byte[] blob, SecurityIdentifier owner, SecurityIdentifier target)
     {
-        var entropyBytes = Entropy(target);
+        var entropyBytes = Entropy(owner, target);
         fixed (byte* data = blob)
         fixed (byte* entropy = entropyBytes)
         {
