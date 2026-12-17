@@ -11,7 +11,7 @@ internal enum CliVerb
     Hop,
 }
 
-internal sealed record CliCommand(CliVerb Verb, IReadOnlyList<string> Users, bool OnDesktop = false)
+internal sealed record CliCommand(CliVerb Verb, IReadOnlyList<string> Users, bool OnDesktop = false, bool Timing = false)
 {
     public const string Usage = """
         Usage:
@@ -19,7 +19,7 @@ internal sealed record CliCommand(CliVerb Verb, IReadOnlyList<string> Users, boo
           userhop uninstall                           Remove UserHop, its tasks and stored passwords (run as administrator)
           userhop setup [--desktop]                   Create your "Switch to" shortcuts in Start, and optionally on the desktop
           userhop status                              Check the installation (as administrator, also the stored passwords)
-          userhop hop <user>                          Switch to <user>
+          userhop hop <user> [--timing]               Switch to <user>, optionally printing how long each step took
           userhop password <user>                     Update the stored password of <user>
           userhop help                                Show this help
         """;
@@ -33,6 +33,7 @@ internal sealed record CliCommand(CliVerb Verb, IReadOnlyList<string> Users, boo
         ["setup", "--desktop"] => new CliCommand(CliVerb.Setup, [], OnDesktop: true),
         ["status"] => new CliCommand(CliVerb.Status, []),
         ["hop", var user] => new CliCommand(CliVerb.Hop, [user]),
+        ["hop", var user, "--timing"] => new CliCommand(CliVerb.Hop, [user], Timing: true),
         ["password", var user] => new CliCommand(CliVerb.Password, [user]),
         _ => throw new UserHopException($"Unexpected arguments: {string.Join(' ', args)}{Environment.NewLine}{Environment.NewLine}{Usage}"),
     };

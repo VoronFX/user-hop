@@ -21,10 +21,17 @@ public sealed class CliCommandTests
     }
 
     [Theory]
-    [InlineData(false, "setup")]
-    [InlineData(true, "setup", "--desktop")]
-    public void ParsesTheDesktopOption(bool onDesktop, params string[] args) =>
-        Assert.Equal(onDesktop, CliCommand.Parse(args).OnDesktop);
+    [InlineData(false, false, "setup")]
+    [InlineData(true, false, "setup", "--desktop")]
+    [InlineData(false, false, "hop", "bob")]
+    [InlineData(false, true, "hop", "bob", "--timing")]
+    public void ParsesOptions(bool onDesktop, bool timing, params string[] args)
+    {
+        var command = CliCommand.Parse(args);
+
+        Assert.Equal(onDesktop, command.OnDesktop);
+        Assert.Equal(timing, command.Timing);
+    }
 
     [Theory]
     [InlineData("install", "alice")]
@@ -33,6 +40,7 @@ public sealed class CliCommandTests
     [InlineData("uninstall", "now")]
     [InlineData("jump", "bob")]
     [InlineData("setup", "--laptop")]
+    [InlineData("hop", "bob", "--fast")]
     public void RejectsMalformedCommands(params string[] args) =>
         Assert.Throws<UserHopException>(() => CliCommand.Parse(args));
 }

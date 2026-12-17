@@ -23,10 +23,16 @@ internal static class Program
                 case CliVerb.Status:
                     return StatusReport.Write(Console.Out) ? 0 : 1;
                 case CliVerb.Hop:
-                    Launcher.Request(WorkerOperation.Hop, command.Users[0]);
+                    var timer = Launcher.Request(WorkerOperation.Hop, command.Users[0]);
+                    if (command.Timing)
+                    {
+                        Console.WriteLine($"Launcher: {timer}. Task start requested at {DateTime.Now:HH:mm:ss.fff}.");
+                        Console.WriteLine("The worker's timings are in the Application event log: source UserHop, event 1000.");
+                    }
+
                     break;
                 case CliVerb.Password:
-                    Launcher.Request(WorkerOperation.SetPassword, command.Users[0]);
+                    _ = Launcher.Request(WorkerOperation.SetPassword, command.Users[0]);
                     Console.WriteLine("A password prompt opens on this screen.");
                     break;
                 default:

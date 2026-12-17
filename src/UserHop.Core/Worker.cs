@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
@@ -18,6 +19,12 @@ internal static class Worker
 
     public static void Run(WorkerRequest request)
     {
+        var timer = new StageTimer();
+        using (var process = Process.GetCurrentProcess())
+        {
+            timer.Add("worker start", DateTime.Now - process.StartTime);
+        }
+
         if (!Account.IsCurrentProcessElevated)
         {
             throw new UserHopException("This part of UserHop is started by its scheduled task and needs that task's admin rights.");
@@ -34,9 +41,10 @@ internal static class Worker
             throw new UserHopException(message);
         }
 
+        timer.Mark("checks");
         if (request.Operation == WorkerOperation.Hop)
         {
-            Hop(caller, target);
+            Hop(caller, target, timer);
         }
         else
         {
@@ -48,9 +56,11 @@ internal static class Worker
         }
     }
 
-    private static void Hop(Account caller, Account target)
+    private static void Hop(Account caller, Account target, StageTimer timer)
     {
-        if (Sessions.FindSessionOf(target) is not { } sessionId)
+        var targetSession = Sessions.FindSessionOf(target);
+        timer.Mark("find session");
+        if (targetSession is not { } sessionId)
         {
             AuditLog.Information(
                 AuditEvent.HoppedToSignInScreen,
@@ -60,6 +70,7 @@ internal static class Worker
         }
 
         var password = SecretStore.Read(caller.Sid, target.Sid) ?? PromptAndStore(caller, target, PasswordReason.Missing);
+        timer.Mark("password");
         try
         {
             if (password is null)
@@ -81,6 +92,7 @@ internal static class Worker
                 error = Sessions.ConnectToConsole(sessionId, password);
             }
 
+            timer.Mark("switch");
             if (error != 0)
             {
                 var reason = new Win32Exception(error).Message;
@@ -88,7 +100,7 @@ internal static class Worker
                 throw new UserHopException($"Couldn't switch to {target}: {reason}");
             }
 
-            AuditLog.Information(AuditEvent.Hopped, $"{caller.QualifiedName} switched to {target.QualifiedName}.");
+            AuditLog.Information(AuditEvent.Hopped, $"{caller.QualifiedName} switched to {target.QualifiedName}. Timings: {timer}.");
         }
         finally
         {

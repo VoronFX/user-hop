@@ -16,7 +16,7 @@ internal static class Program
 
             if (args is ["hop", var target])
             {
-                Launcher.Request(WorkerOperation.Hop, target);
+                _ = Launcher.Request(WorkerOperation.Hop, target);
                 return 0;
             }
 
