@@ -141,7 +141,15 @@ internal static class Installer
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _ = MoveFileEx(path, null, MoveFileDelayUntilReboot);
+            // Under a name of its own: deletion at restart goes by path, and a reinstall before then
+            // would put a new file at the old one's.
+            var aside = path.EndsWith(".old", StringComparison.OrdinalIgnoreCase) ? path : $"{path}.{Guid.NewGuid():N}.old";
+            if (aside != path)
+            {
+                File.Move(path, aside);
+            }
+
+            _ = MoveFileEx(aside, null, MoveFileDelayUntilReboot);
             return true;
         }
     }
@@ -161,6 +169,7 @@ internal static class Installer
             return postponed;
         }
 
+        // Windows removes the folder at restart only if it's empty then, so a reinstall before that keeps it.
         if (postponed)
         {
             _ = MoveFileEx(installDirectory, null, MoveFileDelayUntilReboot);

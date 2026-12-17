@@ -70,3 +70,4 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 
 38. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone. A's hop shortcuts stay, and the output says to delete them. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it. Reinstall, set up a hop, then uninstall from the window: A's shortcuts, icons and `HKCU\Software\UserHop` are gone too.
 39. Run `userhop uninstall` again: it finishes without errors and removes `C:\Program Files\UserHop` from PATH if it's still there.
+40. Uninstall while UserHop runs in another account (its window open there), so deletion is postponed: `C:\Program Files\UserHop` holds only `*.old` files. Install again before restarting, then restart: the new install still works.
