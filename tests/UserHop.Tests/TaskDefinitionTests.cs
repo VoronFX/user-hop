@@ -36,6 +36,13 @@ public sealed class TaskDefinitionTests
     }
 
     [Fact]
+    public void TellsWhichIdentityATaskRunsAs()
+    {
+        Assert.Equal(TaskKind.User, HopTask.KindFromXml(TaskDefinition.Xml(s_alice, @"C:\Program Files\UserHop\UserHop.exe")));
+        Assert.Equal(TaskKind.System, HopTask.KindFromXml(TaskDefinition.SystemXml(s_alice, @"C:\Program Files\UserHop\UserHop.exe")));
+    }
+
+    [Fact]
     public void LetsOnlyItsOwnUserReadAndRunTheTask() =>
         Assert.Equal("D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;S-1-5-21-1-2-3-1001)", TaskDefinition.Sddl(s_alice.Sid));
 }

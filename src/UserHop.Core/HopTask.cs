@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Xml.Linq;
 using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
@@ -21,17 +20,20 @@ internal static class HopTask
 
     private const string UserToken = "user";
     private const string SystemToken = "system";
-    private static readonly XNamespace s_taskNamespace = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
     public static TaskKind? GetKind(Account caller)
     {
         var xml = TaskScheduler.Connect().GetTaskXml(TaskDefinition.FolderPath, TaskDefinition.TaskName(caller.Sid));
-        if (xml is null)
-        {
-            return null;
-        }
+        return xml is null ? null : KindFromXml(xml);
+    }
 
-        var userId = XDocument.Parse(xml).Descendants(s_taskNamespace + "UserId").FirstOrDefault()?.Value;
+    public static TaskKind KindFromXml(string xml)
+    {
+        // A plain search instead of an XML parser, which would add megabytes to the native build. Task
+        // Scheduler returns the XML it generated, with one principal.
+        var start = xml.IndexOf("<UserId>", StringComparison.Ordinal);
+        var end = start < 0 ? -1 : xml.IndexOf("</UserId>", start, StringComparison.Ordinal);
+        var userId = end < 0 ? null : xml[(start + "<UserId>".Length)..end].Trim();
         return userId == WellKnownSids.LocalSystem.Value || string.Equals(userId, "SYSTEM", StringComparison.OrdinalIgnoreCase)
             ? TaskKind.System
             : TaskKind.User;
