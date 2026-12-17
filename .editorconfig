@@ -13,6 +13,8 @@ indent_size = 2
 
 [*.cs]
 csharp_style_namespace_declarations = file_scoped:warning
+# One namespace per project; folders only group files.
+dotnet_diagnostic.IDE0130.severity = none
 csharp_style_var_for_built_in_types = true:suggestion
 csharp_style_var_when_type_is_apparent = true:suggestion
 csharp_style_var_elsewhere = true:suggestion
