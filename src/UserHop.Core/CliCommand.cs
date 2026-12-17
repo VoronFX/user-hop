@@ -40,16 +40,16 @@ internal sealed record CliCommand(
 
         return args switch
         {
-        [] or ["help" or "-h" or "--help" or "/?"] => new CliCommand(CliVerb.Help),
-        ["install"] => new CliCommand(CliVerb.Install),
-        ["install", "--add-to-path"] => new CliCommand(CliVerb.Install, AddToPath: true),
-        ["uninstall"] => new CliCommand(CliVerb.Uninstall),
-        ["remove", var user] when IsUserName(user) => new CliCommand(CliVerb.Remove, user),
-        ["status"] => new CliCommand(CliVerb.Status),
-        ["hop", var user] when IsUserName(user) => new CliCommand(CliVerb.Hop, user),
-        ["hop", var user, "--timing"] when IsUserName(user) => new CliCommand(CliVerb.Hop, user, Timing: true),
-        ["password", var user] when IsUserName(user) => new CliCommand(CliVerb.Password, user),
-        _ => throw Unexpected(args),
+            [] or ["help" or "-h" or "--help" or "/?"] => new CliCommand(CliVerb.Help),
+            ["install"] => new CliCommand(CliVerb.Install),
+            ["install", "--add-to-path"] => new CliCommand(CliVerb.Install, AddToPath: true),
+            ["uninstall"] => new CliCommand(CliVerb.Uninstall),
+            ["remove", var user] when IsUserName(user) => new CliCommand(CliVerb.Remove, user),
+            ["status"] => new CliCommand(CliVerb.Status),
+            ["hop", var user] when IsUserName(user) => new CliCommand(CliVerb.Hop, user),
+            ["hop", var user, "--timing"] when IsUserName(user) => new CliCommand(CliVerb.Hop, user, Timing: true),
+            ["password", var user] when IsUserName(user) => new CliCommand(CliVerb.Password, user),
+            _ => throw Unexpected(args),
         };
     }
 
