@@ -1,4 +1,4 @@
-﻿using UserSwitcher;
+using UserSwitcher;
 
 try
 {
