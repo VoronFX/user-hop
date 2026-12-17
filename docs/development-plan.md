@@ -171,13 +171,13 @@ In task mode, the per-user encryption means another admin who reads the key stil
 ## 11. Phases
 
 0. **Spikes S1–S4.** Done; see results above.
-1. **Core and task mode:**
-   - Shared core, launcher, task worker, task-mode secret store, `install` / `uninstall` / `password`, Event Log.
+1. **Core and task mode.** Done.
+   - Shared core, launcher, task worker, task-mode secret store, `install` / `uninstall` / `password` / `hop`, Event Log.
+   - The password prompt for a missing or rejected password came forward from Phase 2: it's the same flow as the first hop.
    - Hook extension point in the launcher: pre-hop and post-hop commands read from `HKCU`, run unelevated. No setup commands for hooks yet.
-   - Unit tests for argument parsing, authorization and config.
-   - A manual test checklist for real hops.
-   - This phase replaces today's hand-made scheduled tasks.
-2. **Setup experience:** `setup`, shortcuts with account-picture icons, the password-changed flow, `status` / `doctor`.
+   - Unit tests for the worker request format, authorization, the task definition and CLI parsing.
+   - [Manual test checklist](manual-tests.md). On the development machine, steps 1, 2, 4, 5, 10 and 11 passed, and step 3 passed except the wrong-password case, which wasn't tried.
+2. **Setup experience:** `setup`, shortcuts with account-picture icons, `status` / `doctor`, and `hop --timing`.
 3. **Release:** GitHub Actions, zipped builds, README with install steps and the security model, then make the repo public.
 4. **Service mode:** spikes S5–S7, the service, pipe protocol, service-mode secret store, and mode switching in `install`.
 5. **Extras:** commands to manage hooks, hotkeys, jump list, toggle shortcut.
