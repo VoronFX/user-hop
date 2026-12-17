@@ -144,9 +144,17 @@ internal static class Installer
             // Under a name of its own: deletion at restart goes by path, and a reinstall before then
             // would put a new file at the old one's.
             var aside = path.EndsWith(".old", StringComparison.OrdinalIgnoreCase) ? path : $"{path}.{Guid.NewGuid():N}.old";
-            if (aside != path)
+            try
             {
-                File.Move(path, aside);
+                if (aside != path)
+                {
+                    File.Move(path, aside);
+                }
+            }
+            catch (Exception moveError) when (moveError is IOException or UnauthorizedAccessException)
+            {
+                // Open without delete sharing, by a virus scanner for example: by path is the best left.
+                aside = path;
             }
 
             _ = MoveFileEx(aside, null, MoveFileDelayUntilReboot);
