@@ -1,7 +1,8 @@
 # Installs, sets up hops, renames and deletes accounts, and uninstalls, without switching the screen.
 # Needs an administrator and a PC without UserHop; CI runs it after publishing. Temporary local
-# accounts are created for the targets and deleted at the end.
-param([string]$Release = (Join-Path $PSScriptRoot '..\..\artifacts\win-x64\UserHop'))
+# accounts are created for the targets and deleted at the end. -Cleanup only removes what an interrupted
+# run left behind.
+param([string]$Release = (Join-Path $PSScriptRoot '..\..\artifacts\win-x64\UserHop'), [switch]$Cleanup)
 
 . (Join-Path $PSScriptRoot 'TestKit.ps1')
 
@@ -9,25 +10,36 @@ $script:Cli = (Resolve-Path (Join-Path $Release 'userhop.com')).Path
 $script:ReleaseApp = (Resolve-Path (Join-Path $Release 'UserHop.exe')).Path
 $script:InstallDirectory = Join-Path $env:ProgramFiles 'UserHop'
 $script:InstalledApp = Join-Path $script:InstallDirectory 'UserHop.exe'
-$script:WorkDirectory = Join-Path $env:TEMP "UserHopTests-$PID"
-New-Item -ItemType Directory -Force $script:WorkDirectory | Out-Null
-
 Write-Environment
 if (-not (Test-Administrator)) { throw 'Run the admin tests as administrator.' }
-if (Test-Path 'HKLM:\SOFTWARE\UserHop') { throw 'UserHop is installed on this PC. Uninstall it before running the tests.' }
+New-TestFolders
+try { Clear-TestLeftovers -Installation:$Cleanup } catch { Remove-TestFolders; throw } finally { if ($Cleanup) { Remove-TestFolders } }
+if ($Cleanup) { exit 0 }
+if (Test-Path 'HKLM:\SOFTWARE\UserHop') { Remove-TestFolders; throw 'UserHop is installed on this PC. Uninstall it before running the tests.' }
+New-Item -Force $script:InstallMarker | Out-Null
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $pathBefore = (Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
-$pendingBefore = Get-PendingDeletes
 $accounts = @('UhTestB', 'UhTestR', 'UhTestR2', 'UhTestD')
 $testSids = New-Object System.Collections.Generic.List[string]
 
+# add and remove end with a request to the hop task, which UserHop refuses from a session without a
+# screen, such as a CI runner's; everything before it has happened by then.
+function Assert-HopRequest($Result) {
+    if (Test-DesktopSession) { Assert-ExitCode $Result 0; return }
+    Assert-ExitCode $Result 1
+    Assert-Output $Result 'switches from a desktop'
+}
+
+# Without the task, add would set it up through a UAC prompt nobody answers.
+function Assert-TaskRegistered { if (-not (Get-HopTask $me)) { Skip-Test 'register-task didn''t create the task' } }
+
 try {
-    $b = New-TestAccount 'UhTestB'
+    $b = New-TestAccount 'UhTestB' -Disabled
     $testSids.Add($b.Sid)
-    $r = New-TestAccount 'UhTestR'
+    $r = New-TestAccount 'UhTestR' -Disabled
     $testSids.Add($r.Sid)
-    $d = New-TestAccount 'UhTestD'
+    $d = New-TestAccount 'UhTestD' -Disabled
     $testSids.Add($d.Sid)
 
     Invoke-Test 'install refuses without administrator rights' {
@@ -80,7 +92,7 @@ try {
         Assert-True $task "the task \UserHop\$me"
         # Task Scheduler stores GRGX as 0x1200a9 and adds a read entry for the principal.
         $sddl = $task.GetSecurityDescriptor(4)
-        foreach ($ace in [regex]::Matches($sddl, '\(A;;([^;]+);;;([^)]+)\)')) {
+        foreach ($ace in [regex]::Matches($sddl, '\(A;[^;]*;([^;]+);;;([^)]+)\)')) {
             $rights, $sid = $ace.Groups[1].Value, $ace.Groups[2].Value
             $allowed = if ($sid -in 'BA', 'SY') { 'FA' } elseif ($sid -eq $me) { 'GRGX', '0x1200a9', 'FR' } else { @() }
             Assert-True ($rights -in $allowed) "only read and run rights for $me and full rights for admins and SYSTEM, got $sddl"
@@ -102,8 +114,10 @@ try {
     }
 
     Invoke-Test 'add creates the shortcut, its hotkey and the hop record' {
+        Assert-TaskRegistered
         $result = Invoke-Unelevated @('add', $b.Name, '--hotkey', 'Ctrl+Alt+F11')
         Stop-UserHopProcesses
+        Assert-HopRequest $result
         Assert-Output $result "Created 'Switch to $($b.Name)'"
         $shortcut = Get-Shortcut (Get-ShortcutPath $b.Name)
         Assert-Equal $script:InstalledApp $shortcut.TargetPath 'shortcut target'
@@ -113,6 +127,7 @@ try {
     }
 
     Invoke-Test 'add refuses a hotkey another hop uses' {
+        Assert-TaskRegistered
         $result = Invoke-Unelevated @('add', $r.Name, '--hotkey', 'Ctrl+Alt+F11')
         Stop-UserHopProcesses
         Assert-ExitCode $result 1
@@ -125,8 +140,10 @@ try {
     }
 
     Invoke-Test 'a renamed account''s shortcut is renamed, not duplicated' {
-        $null = Invoke-Unelevated @('add', $r.Name)
+        Assert-TaskRegistered
+        $added = Invoke-Unelevated @('add', $r.Name)
         Stop-UserHopProcesses
+        Assert-HopRequest $added
         Rename-LocalUser -Name $r.Name -NewName 'UhTestR2'
         Assert-ExitCode (Invoke-Unelevated @('hotkey', 'UhTestR2', 'Ctrl+Alt+F12')) 0
         Assert-True (-not (Test-Path (Get-ShortcutPath $r.Name))) 'the old shortcut to be gone'
@@ -135,19 +152,23 @@ try {
     }
 
     Invoke-Test 'a hop to a deleted account is reported and can be removed by SID' {
-        $null = Invoke-Unelevated @('add', $d.Name)
+        Assert-TaskRegistered
+        $added = Invoke-Unelevated @('add', $d.Name)
         Stop-UserHopProcesses
+        Assert-HopRequest $added
         Remove-TestAccount $d.Name
         Assert-Output (Invoke-Cli @('status')) ([regex]::Escape($d.Sid) + '.*deleted account')
-        $null = Invoke-Unelevated @('remove', $d.Sid)
+        $removed = Invoke-Unelevated @('remove', $d.Sid)
         Stop-UserHopProcesses
+        Assert-HopRequest $removed
         Assert-True (-not (Test-Path (Get-ShortcutPath $d.Name))) 'the shortcut to be gone'
         Assert-True ($null -eq (Get-HopRecord $d.Sid)) 'the hop record to be gone'
     }
 
     Invoke-Test 'remove deletes the shortcut and the record' {
-        $null = Invoke-Unelevated @('remove', $b.Name)
+        $removed = Invoke-Unelevated @('remove', $b.Name)
         Stop-UserHopProcesses
+        Assert-HopRequest $removed
         Assert-True (-not (Test-Path (Get-ShortcutPath $b.Name))) 'the shortcut to be gone'
         Assert-True ($null -eq (Get-HopRecord $b.Sid)) 'the hop record to be gone'
     }
@@ -184,7 +205,9 @@ try {
         Assert-ExitCode (Invoke-Cli @('install')) 0
         $running = Start-InUse
         try {
+            $pendingBefore = Get-PendingDeletes
             Assert-ExitCode (Invoke-Cli @('uninstall')) 0
+            Assert-True (-not (Test-Path $script:InstalledApp)) 'the running UserHop.exe renamed away'
             Assert-ExitCode (Invoke-Cli @('install')) 0
             $new = @(Get-PendingDeletes | Where-Object { $_ -and $pendingBefore -notcontains $_ })
             Assert-True ($new | Where-Object { $_ -like '*UserHop.exe.*.old' }) 'the running copy scheduled under a .old name'
@@ -201,13 +224,11 @@ catch {
     Invoke-Test 'the suite runs to the end' { throw "Stopped: $($script:Failure.Exception.Message) $($script:Failure.InvocationInfo.PositionMessage)" }
 }
 finally {
-    Stop-UserHopProcesses
-    if (Test-Path 'HKLM:\SOFTWARE\UserHop') { $null = Invoke-Cli @('uninstall') }
-    foreach ($name in $accounts) { Remove-TestAccount $name }
-    foreach ($sid in $testSids) { Remove-Item "HKCU:\Software\UserHop\Hops\$sid" -ErrorAction SilentlyContinue }
-    foreach ($name in 'UhTestB', 'UhTestR', 'UhTestR2', 'UhTestD') { Remove-Item (Get-ShortcutPath $name) -ErrorAction SilentlyContinue }
-    Remove-Item "$env:LOCALAPPDATA\UserHop\Icons\S-1-*.ico" -ErrorAction SilentlyContinue
-    Remove-Item $script:WorkDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    Invoke-Cleanup 'stop UserHop' { Stop-UserHopProcesses }
+    Invoke-Cleanup 'uninstall UserHop' { if (Test-Path 'HKLM:\SOFTWARE\UserHop') { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
+    Invoke-Cleanup 'delete the test accounts' { foreach ($name in $accounts) { Remove-TestAccount $name } }
+    Invoke-Cleanup 'delete the test hops' { $null = Remove-TestHops $testSids @('UhTestB', 'UhTestR', 'UhTestR2', 'UhTestD') }
+    Invoke-Cleanup 'delete the test folders' { Remove-TestFolders }
 }
 
 exit (Write-Summary)

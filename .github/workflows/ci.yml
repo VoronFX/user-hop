@@ -23,6 +23,8 @@ jobs:
       - run: dotnet test -c Release --no-build
       - name: Build the native exes
         run: ./build/publish.ps1
+      # Installs UserHop and creates local accounts: only on GitHub-hosted runners, which are discarded
+      # after the job. A self-hosted runner would keep what a pull request's code did as administrator.
       - name: Admin integration tests
         shell: powershell
         run: ./tests/integration/AdminTests.ps1
