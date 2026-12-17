@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using UserHop;
 
 internal static class Program
@@ -116,8 +117,8 @@ internal static class Program
         return secret;
     }
 
-    // "--password -": the first line of piped input, or typed without echo. Read char by char into the
-    // wipeable buffer rather than as a string.
+    // "--password -": the first line of piped input, or typed without echo. Read into wipeable buffers
+    // rather than as a string.
     private static SecretBuffer ReadPassword(Account target)
     {
         const int MaxLength = 512;
@@ -127,16 +128,7 @@ internal static class Program
         {
             if (Console.IsInputRedirected)
             {
-                int next;
-                while ((next = Console.In.Read()) is not (-1 or '\n'))
-                {
-                    Append((char)next);
-                }
-
-                if (length > 0 && secret.Chars[length - 1] == '\r')
-                {
-                    length--;
-                }
+                length = ReadPipedLine(secret.Chars);
             }
             else
             {
@@ -169,10 +161,53 @@ internal static class Program
         {
             if (length == MaxLength)
             {
-                throw new UserHopException($"The password is longer than {MaxLength} characters.");
+                throw TooLong(MaxLength);
             }
 
             secret.Chars[length++] = c;
         }
     }
+
+    // Raw bytes, one at a time, into a pinned buffer that's wiped after decoding: Console.In would keep
+    // copies in its reader's buffers. Decoded like Console.In would, with the console's input encoding.
+    private static int ReadPipedLine(Span<char> destination)
+    {
+        var encoding = Console.InputEncoding;
+        var bytes = GC.AllocateArray<byte>(encoding.GetMaxByteCount(destination.Length), pinned: true);
+        try
+        {
+            var count = 0;
+            using (var input = Console.OpenStandardInput())
+            {
+                while (true)
+                {
+                    if (count == bytes.Length)
+                    {
+                        throw TooLong(destination.Length);
+                    }
+
+                    if (input.Read(bytes.AsSpan(count, 1)) == 0 || bytes[count] == '\n')
+                    {
+                        break;
+                    }
+
+                    count++;
+                }
+            }
+
+            if (count > 0 && bytes[count - 1] == '\r')
+            {
+                count--;
+            }
+
+            var line = bytes.AsSpan(0, count);
+            return encoding.GetCharCount(line) <= destination.Length ? encoding.GetChars(line, destination) : throw TooLong(destination.Length);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+        }
+    }
+
+    private static UserHopException TooLong(int maxLength) => new($"The password is longer than {maxLength} characters.");
 }
