@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
 using static UserHop.Native.NativeMethods;
+using static UserHop.Native.ProcessMethods;
 
 namespace UserHop;
 
@@ -212,60 +213,5 @@ internal sealed unsafe class SessionHelperUi(string helperPath, uint sessionId) 
             _ = CloseHandle(handle);
             handle = 0;
         }
-    }
-}
-
-// The helper side: "UserHop.exe ui", started by a SYSTEM worker in the caller's session.
-internal static class SessionHelper
-{
-    public const string Verb = "ui";
-
-    public static int Run()
-    {
-        var frame = new byte[HelperFrames.MaxRequestLength + 1];
-        var length = 0;
-        using (var input = Console.OpenStandardInput())
-        {
-            int read;
-            while (length < frame.Length && (read = input.Read(frame, length, frame.Length - length)) > 0)
-            {
-                length += read;
-            }
-        }
-
-        if (!HelperFrames.TryDecode(frame.AsSpan(0, length), out var request))
-        {
-            return 2;
-        }
-
-        switch (request)
-        {
-            case PasswordRequest prompt:
-                using (var password = PasswordPrompt.Show(prompt.Message, prompt.UserName, prompt.PreviousError))
-                {
-                    var response = HelperFrames.EncodePassword(password);
-                    try
-                    {
-                        using var output = Console.OpenStandardOutput();
-                        output.Write(response);
-                    }
-                    finally
-                    {
-                        CryptographicOperations.ZeroMemory(response);
-                    }
-                }
-
-                break;
-
-            case MessageRequest { IsError: true } error:
-                Dialogs.Error(error.Instruction, error.Content);
-                break;
-
-            case MessageRequest message:
-                Dialogs.Information(message.Instruction, message.Content);
-                break;
-        }
-
-        return 0;
     }
 }

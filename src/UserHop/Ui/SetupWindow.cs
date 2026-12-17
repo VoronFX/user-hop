@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Security.Principal;
-using static UserHop.Native.NativeMethods;
+using static UserHop.Native.DialogMethods;
 
 namespace UserHop;
 

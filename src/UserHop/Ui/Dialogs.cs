@@ -1,9 +1,9 @@
-using static UserHop.Native.NativeMethods;
+using static UserHop.Native.DialogMethods;
 
 namespace UserHop;
 
-// TaskDialog needs Common Controls 6, which only UserHop.exe's manifest enables, so the console
-// app must not call this.
+// TaskDialog needs Common Controls 6, which only UserHop.exe's manifest enables; that's why the
+// dialog code lives in UserHop.exe and not in UserHop.Core.
 internal static class Dialogs
 {
     private const string Title = "UserHop";

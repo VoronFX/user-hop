@@ -60,7 +60,7 @@ internal static class Program
 
             if (args is [HopTask.RegisterVerb, var sid, var kind])
             {
-                return HopTask.RegisterFromPrompt(sid, kind) ? 0 : Elevation.CancelledExitCode;
+                return TaskRegistration.Run(sid, kind) ? 0 : Elevation.CancelledExitCode;
             }
 
             if (args is [OneTimeHop.Verb, var onceTarget])

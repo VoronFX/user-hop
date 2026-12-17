@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using static UserHop.Native.NativeMethods;
+using static UserHop.Native.DialogMethods;
 
 namespace UserHop;
 
