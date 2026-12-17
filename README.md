@@ -1,0 +1,101 @@
+# UserHop
+
+One-click switch between Windows user accounts, no password prompt.
+
+Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the other account's password once, then switches straight to that account's desktop from a Start menu shortcut, a hotkey or the taskbar. There's no UAC prompt and no background service.
+
+- **Switch from anywhere:** a "Switch to *name*" shortcut in Start (optionally on the desktop), with that account's picture as its icon. Pin it, give it a hotkey, or right-click the pinned UserHop app for a "Switch to" list.
+- **Any account that knows a password can hop.** Knowing the other account's password is the permission. Standard (non-admin) accounts can hop too, after an admin approves it once.
+- **Over Remote Desktop:** a hop moves the other account's session into your Remote Desktop window, if Windows allows that account to be used remotely.
+- **Signed-out accounts:** a hop shows the sign-in screen.
+- **Small and native:** two NativeAOT executables of about 3 MB each. Nothing to install beyond them: no .NET runtime, no service.
+- **Hooks:** run your own command before or after a hop, for example to pause music.
+
+## Requirements
+
+- Windows 10 or 11, x64 or ARM64.
+- An administrator to install it.
+- Accounts that sign in with a password. Microsoft accounts work with their Microsoft account password. If "Only allow Windows Hello sign-in" is on, turn it off in Settings > Accounts > Sign-in options.
+
+## Install
+
+1. Download the zip for your PC (`win-x64`, or `win-arm64`) from [Releases](https://github.com/VoronFX/user-hop/releases) and unzip it.
+2. Open `UserHop.exe` and choose **Install**. Check "Let terminals run 'userhop'" to use the `userhop` command in any terminal.
+
+UserHop isn't code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer `UserHop.exe` and choose **Update**; your hops, shortcuts and saved passwords are kept.
+
+From an administrator terminal, `userhop install --add-to-path` does the same.
+
+## Set up a hop
+
+Each account sets up its own hops:
+
+1. Open **UserHop** from Start and choose **Add a hop…**.
+2. Pick the account to switch to and choose **Set up**. The first hop asks for administrator approval once; standard accounts need an administrator to enter their password there.
+3. Enter the other account's password.
+
+"Switch to *name*" is now in Start, and UserHop lists it at the top. To add a hotkey, open the shortcut's file location, then **Properties** > **Shortcut key**, or run `userhop hotkey <user> Ctrl+Alt+H`.
+
+To switch both ways, set up a hop from each account.
+
+## Switch once without setting up
+
+`userhop to <user>` switches like `tscon`, without installing or saving anything. It needs administrator rights and asks for the password. In an administrator terminal, `--password -` reads it from piped input or asks without echoing it.
+
+## Commands
+
+```
+userhop install [--add-to-path]     Install UserHop on this PC (run as administrator).
+userhop uninstall                   Remove UserHop, its tasks and saved passwords (run as administrator)
+userhop add <user> [--desktop] [--hotkey <keys>] [--system | --as-me]
+                                    Set up a hop to <user>: creates the shortcut and asks for their password.
+userhop remove <user>               Delete the shortcut and saved password for <user>
+userhop status                      Check the installation (as administrator, also your saved passwords)
+userhop to <user> [--timing] [--password <password>]
+                                    Switch to <user>
+userhop password <user>             Update the saved password of <user>
+userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>
+userhop hook <prehop | posthop> <command | none> [--to <user>]
+                                    Set or remove a command run before or after switching
+```
+
+`userhop help` explains each option. `UserHop.exe to <user>` switches without a console window, for your own shortcuts and scripts.
+
+## How it works
+
+Switching to another account's session takes administrator rights and that account's password (the `WTSConnectSession` call behind `tscon`). UserHop provides both without prompting:
+
+- **Administrator rights:** setting up the first hop creates a scheduled task for your account that runs UserHop's worker elevated. Only your account, administrators and SYSTEM can see or start it. Standard accounts get a task that runs as SYSTEM.
+- **Passwords:** saved in `HKLM\SOFTWARE\UserHop\Secrets`, which only administrators and SYSTEM can read, and encrypted with DPAPI so only your task can decrypt them. UserHop saves a password only after Windows accepts it, and asks again when it changes.
+
+A hop starts your task, which connects the other account's session to your screen. UserHop adds about 50 ms to Windows' own 1–1.3 second switch.
+
+### Security
+
+- A program running as you can start a hop or a password prompt, but it can't read saved passwords.
+- The installed files are in Program Files, where only administrators can write. The native build doesn't load code from .NET environment variables, which any program running as you could set.
+- Hops are logged in the Application event log under the "UserHop" source.
+
+## Uninstall
+
+Settings > Apps > UserHop > **Uninstall**, or **Uninstall UserHop…** in the UserHop window, or `userhop uninstall` as administrator. This removes every account's tasks and saved passwords.
+
+## Build from source
+
+Needs the [.NET 11 SDK](https://dotnet.microsoft.com/download) and Visual Studio's "Desktop development with C++" workload, which NativeAOT uses to link.
+
+```powershell
+dotnet test
+.\build\publish.ps1                      # artifacts\win-x64\UserHop
+.\build\publish.ps1 -Runtime win-arm64   # needs the ARM64 C++ build tools
+```
+
+`UserHop.exe` is the windowless app that shortcuts and tasks run; `userhop.com` is the console app. The `.com` name makes `userhop` in a terminal run the console app.
+
+[docs/development-plan.md](docs/development-plan.md) covers the design and decisions; [docs/manual-tests.md](docs/manual-tests.md) lists the tests that need real accounts.
+
+## License
+
+[MIT](LICENSE)
