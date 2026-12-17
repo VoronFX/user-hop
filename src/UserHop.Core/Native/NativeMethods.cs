@@ -186,7 +186,6 @@ internal static unsafe partial class NativeMethods
     [LibraryImport("netapi32.dll")]
     public static partial int NetUserEnum(char* serverName, int level, int filter, out nint buffer, int preferredMaxLength, out int entriesRead, out int totalEntries, ref uint resumeHandle);
 
-
     // COM
     public const uint ClsctxInprocServer = 0x1;
 
