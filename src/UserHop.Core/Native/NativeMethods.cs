@@ -219,6 +219,27 @@ internal static unsafe partial class NativeMethods
         public int ThreadId;
     }
 
+    public const uint ExtendedStartupInfoPresent = 0x80000;
+    public const nuint ProcThreadAttributeHandleList = 0x20002;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct StartupInfoEx
+    {
+        public StartupInfo StartupInfo;
+        public void* AttributeList;
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool InitializeProcThreadAttributeList(void* attributeList, int attributeCount, int flags, ref nuint size);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UpdateProcThreadAttribute(void* attributeList, uint flags, nuint attribute, void* value, nuint size, void* previousValue, nuint* returnSize);
+
+    [LibraryImport("kernel32.dll")]
+    public static partial void DeleteProcThreadAttributeList(void* attributeList);
+
     [LibraryImport("wtsapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool WTSQueryUserToken(uint sessionId, out nint token);

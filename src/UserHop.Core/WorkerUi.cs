@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
 using static UserHop.Native.NativeMethods;
@@ -98,27 +99,7 @@ internal sealed unsafe class SessionHelperUi(string helperPath, uint sessionId) 
                 throw new Win32Exception();
             }
 
-            // CreateProcessAsUser may write to the command line, so it needs its own buffer.
-            var commandLine = $"\"{helperPath}\" {SessionHelper.Verb}\0".ToCharArray();
-            fixed (char* desktop = @"winsta0\default")
-            fixed (char* command = commandLine)
-            {
-                var startup = new StartupInfo
-                {
-                    Size = sizeof(StartupInfo),
-                    Desktop = desktop,
-                    Flags = StartfUseStdHandles,
-                    StdInput = inputRead,
-                    StdOutput = outputWrite,
-                    StdError = outputWrite,
-                };
-                if (!CreateProcessAsUser(
-                    token, helperPath, command, 0, 0, inheritHandles: true, CreateUnicodeEnvironment, environment, Path.GetDirectoryName(helperPath), &startup, out process))
-                {
-                    throw new Win32Exception();
-                }
-            }
-
+            process = StartHelper(token, environment, inputRead, outputWrite);
             CloseAndClear(ref inputRead);
             CloseAndClear(ref outputWrite);
 
@@ -159,6 +140,68 @@ internal sealed unsafe class SessionHelperUi(string helperPath, uint sessionId) 
             }
 
             _ = CloseHandle(token);
+        }
+    }
+
+    private ProcessInformation StartHelper(nint token, nint environment, nint input, nint output)
+    {
+        nuint size = 0;
+        _ = InitializeProcThreadAttributeList(null, 1, 0, ref size);
+        var attributeList = NativeMemory.Alloc(size);
+        if (!InitializeProcThreadAttributeList(attributeList, 1, 0, ref size))
+        {
+            NativeMemory.Free(attributeList);
+            throw new Win32Exception();
+        }
+
+        try
+        {
+            // The helper gets these two handles and nothing else, even if something in this
+            // SYSTEM process is inheritable.
+            var inherited = stackalloc nint[] { input, output };
+            if (!UpdateProcThreadAttribute(attributeList, 0, ProcThreadAttributeHandleList, inherited, (nuint)(2 * sizeof(nint)), null, null))
+            {
+                throw new Win32Exception();
+            }
+
+            // CreateProcessAsUser may write to the command line, so it needs its own buffer.
+            var commandLine = $"\"{helperPath}\" {SessionHelper.Verb}\0".ToCharArray();
+            fixed (char* desktop = @"winsta0\default")
+            fixed (char* command = commandLine)
+            {
+                var startup = new StartupInfoEx
+                {
+                    StartupInfo = new StartupInfo
+                    {
+                        Size = sizeof(StartupInfoEx),
+                        Desktop = desktop,
+                        Flags = StartfUseStdHandles,
+                        StdInput = input,
+                        StdOutput = output,
+                        StdError = output,
+                    },
+                    AttributeList = attributeList,
+                };
+                return CreateProcessAsUser(
+                    token,
+                    helperPath,
+                    command,
+                    0,
+                    0,
+                    inheritHandles: true,
+                    CreateUnicodeEnvironment | ExtendedStartupInfoPresent,
+                    environment,
+                    Path.GetDirectoryName(helperPath),
+                    &startup.StartupInfo,
+                    out var process)
+                    ? process
+                    : throw new Win32Exception();
+            }
+        }
+        finally
+        {
+            DeleteProcThreadAttributeList(attributeList);
+            NativeMemory.Free(attributeList);
         }
     }
 
