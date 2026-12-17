@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Security;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Microsoft.Win32;
@@ -43,7 +44,8 @@ internal static class StatusReport
             output.WriteLine(kind == TaskKind.System ? "Your hop task runs as SYSTEM." : "Your hop task runs as you, elevated.");
         }
 
-        if (Registry.LocalMachine.OpenSubKey(PasswordlessKeyPath)?.GetValue("DevicePasswordLessBuildVersion") is 2)
+        using var passwordless = Registry.LocalMachine.OpenSubKey(PasswordlessKeyPath);
+        if (passwordless?.GetValue("DevicePasswordLessBuildVersion") is 2)
         {
             problems.Add("Windows Hello sign-in is required for Microsoft accounts on this PC, so their passwords may not work for switching. Turn off 'Only allow Windows Hello sign-in' in Settings > Accounts > Sign-in options.");
         }
@@ -215,11 +217,11 @@ internal static class StatusReport
             return null;
         }
 
-        if (!xml.Contains(System.Security.SecurityElement.Escape(config.WorkerPath), StringComparison.OrdinalIgnoreCase))
+        if (!xml.Contains(SecurityElement.Escape(config.WorkerPath), StringComparison.OrdinalIgnoreCase))
         {
             problems.Add($"Your UserHop task doesn't run {config.WorkerPath}. An admin can fix it with 'userhop uninstall' and 'userhop install'; then add your hops again.");
         }
 
-        return HopTask.GetKind(caller);
+        return HopTask.KindFromXml(xml);
     }
 }
