@@ -121,7 +121,7 @@ internal static class StatusReport
             ? "shortcut in Start"
             : $"no shortcut (run 'userhop add {target.Name}')";
         var parts = new List<string> { session, shortcut };
-        if (HopRecords.GetHotkey(target.Sid) is { } hotkey)
+        if (Shortcuts.GetHotkey(target) is { } hotkey)
         {
             parts.Add($"hotkey {hotkey}");
         }

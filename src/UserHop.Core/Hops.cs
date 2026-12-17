@@ -23,12 +23,7 @@ internal static class Hops
         HopTask.EnsureRegistered(caller, config, taskKind, output);
 
         HopRecords.Add(target.Sid);
-        if (hotkey is not null)
-        {
-            HopRecords.SetHotkey(target.Sid, hotkey);
-        }
-
-        var shortcut = Shortcuts.Create(target, config, onDesktop, HopRecords.GetHotkey(target.Sid));
+        var shortcut = Shortcuts.Create(target, config, onDesktop, hotkey ?? Shortcuts.GetHotkey(target));
         var icon = shortcut.HasAccountPicture ? "with their account picture" : "with the default icon (no account picture)";
         output.WriteLine($"Created 'Switch to {target.Name}' {icon} in Start > UserHop. To pin it, right-click it and choose Pin to taskbar.");
         DescribeHotkey(target, output);
@@ -67,7 +62,6 @@ internal static class Hops
             EnsureHotkeyIsFree(target, keys);
         }
 
-        HopRecords.SetHotkey(target.Sid, hotkey);
         _ = Shortcuts.Create(target, config, onDesktop: false, hotkey);
         DescribeHotkey(target, output);
     }
@@ -107,17 +101,17 @@ internal static class Hops
 
     private static void EnsureHotkeyIsFree(Account target, Hotkey hotkey)
     {
-        foreach (var other in HopRecords.List().Where(sid => sid != target.Sid))
+        foreach (var other in HopRecords.ListAccounts().Where(account => account.Sid != target.Sid))
         {
-            if (HopRecords.GetHotkey(other) == hotkey)
+            if (Shortcuts.GetHotkey(other) == hotkey)
             {
-                throw new UserHopException($"{hotkey} already switches to {Account.FromSid(other).Name}.");
+                throw new UserHopException($"{hotkey} already switches to {other.Name}.");
             }
         }
     }
 
     private static void DescribeHotkey(Account target, TextWriter output) =>
-        output.WriteLine(HopRecords.GetHotkey(target.Sid) is { } hotkey
+        output.WriteLine(Shortcuts.GetHotkey(target) is { } hotkey
             ? $"Press {hotkey} to switch to {target.Name}. It works once Windows has seen the shortcut in Start, usually right away; if another app uses the same keys, that app wins."
             : $"No hotkey for {target.Name}. Set one with 'userhop hotkey {target.Name} Ctrl+Alt+<key>'.");
 }

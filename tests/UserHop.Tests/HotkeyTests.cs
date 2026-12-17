@@ -14,6 +14,21 @@ public sealed class HotkeyTests
         Assert.Equal(normalized, hotkey.Value.ToString());
     }
 
+    // Shortcut Properties can set keys outside what TryParse accepts. Names come from the keyboard
+    // layout, so only the navigation-vs-number-pad distinction is checked.
+    [Theory]
+    [InlineData(0x0E24)]
+    [InlineData(0x0624)]
+    public void NamesHomeAsANavigationKeyWithOrWithoutTheExtendedFlag(int value)
+    {
+        var navigation = new Hotkey((ushort)value).ToString();
+        var numberPad = new Hotkey(0x0667).ToString();
+
+        Assert.StartsWith("Ctrl+Alt+", navigation, StringComparison.Ordinal);
+        Assert.DoesNotContain("0x", navigation, StringComparison.Ordinal);
+        Assert.NotEqual(numberPad, navigation);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("H")]

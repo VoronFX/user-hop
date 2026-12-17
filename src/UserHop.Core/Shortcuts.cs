@@ -13,6 +13,7 @@ internal static class Shortcuts
     private const string KeyPath = @"Software\UserHop";
     private const string CreatedValueName = "Shortcuts";
     private const string AppShortcutFileName = "UserHop.lnk";
+    private const uint StgmRead = 0;
 
     public static string StartMenuFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "UserHop");
 
@@ -63,6 +64,27 @@ internal static class Shortcuts
         File.Delete(Path.Combine(IconFolder, $"{target.Sid.Value}.ico"));
         DeleteEmptyFolders();
         return removed.Count > 0;
+    }
+
+    // The hotkey lives only on the shortcut, so a key changed in the shortcut's Properties counts too.
+    // Explorer also honors one set on the desktop copy.
+    public static Hotkey? GetHotkey(Account target)
+    {
+        foreach (var path in new[] { Path.Combine(StartMenuFolder, FileName(target)), Path.Combine(DesktopFolder, FileName(target)) })
+        {
+            if (File.Exists(path))
+            {
+                var link = ComObjects.Create<IShellLinkW>(ShellIds.ShellLinkClass, ShellIds.ShellLink);
+                ((IPersistFile)link).Load(path, StgmRead);
+                link.GetHotkey(out var value);
+                if (value != 0)
+                {
+                    return new Hotkey(value);
+                }
+            }
+        }
+
+        return null;
     }
 
     // Shortcuts UserHop created that still exist.

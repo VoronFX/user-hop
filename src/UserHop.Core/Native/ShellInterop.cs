@@ -39,7 +39,7 @@ internal partial interface IShellLinkW
 
     void SetArguments(string arguments);
 
-    void GetHotkey();
+    void GetHotkey(out ushort hotkey);
 
     void SetHotkey(ushort hotkey);
 
@@ -71,7 +71,7 @@ internal partial interface IPersistFile : IPersist
 {
     void IsDirty();
 
-    void Load();
+    void Load(string fileName, uint mode);
 
     void Save(string fileName, [MarshalAs(UnmanagedType.Bool)] bool remember);
 }

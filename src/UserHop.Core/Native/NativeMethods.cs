@@ -166,6 +166,14 @@ internal static unsafe partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool AllowSetForegroundWindow(int processId);
 
+    public const uint MapvkVkToVsc = 0;
+
+    [LibraryImport("user32.dll", EntryPoint = "MapVirtualKeyW")]
+    public static partial uint MapVirtualKey(uint code, uint mapType);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetKeyNameTextW")]
+    public static partial int GetKeyNameText(int keyParameter, char* buffer, int size);
+
     // Starting the session helper as the console user, from SYSTEM
     public const uint HandleFlagInherit = 0x1;
     public const uint CreateUnicodeEnvironment = 0x400;

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using UserHop.Native;
 
 namespace UserHop;
 
@@ -10,6 +11,7 @@ internal readonly record struct Hotkey(ushort Value)
     private const int ShiftFlag = 0x01;
     private const int ControlFlag = 0x02;
     private const int AltFlag = 0x04;
+    private const int ExtendedFlag = 0x08;
 
     private int Modifiers => Value >> 8;
 
@@ -71,10 +73,26 @@ internal readonly record struct Hotkey(ushort Value)
             parts.Add("Shift");
         }
 
-        parts.Add(VirtualKey is >= 0x70 and <= 0x87
-            ? $"F{VirtualKey - 0x70 + 1}"
-            : ((char)VirtualKey).ToString());
+        parts.Add(VirtualKey switch
+        {
+            >= 0x70 and <= 0x87 => $"F{VirtualKey - 0x70 + 1}",
+            >= '0' and <= '9' or >= 'A' and <= 'Z' => ((char)VirtualKey).ToString(),
+            _ => KeyName(),
+        });
         return string.Join('+', parts);
+    }
+
+    // A key set in the shortcut's Properties can be any key; this names it as the keyboard layout does.
+    private unsafe string KeyName()
+    {
+        var scanCode = NativeMethods.MapVirtualKey((uint)VirtualKey, NativeMethods.MapvkVkToVsc);
+        // Home, the arrows and the like share scan codes with the number pad; without the extended
+        // bit they'd be named "Num 7" and so on.
+        var isExtended = (Modifiers & ExtendedFlag) != 0 || VirtualKey is >= 0x21 and <= 0x2E;
+        var keyParameter = (int)(scanCode << 16) | (isExtended ? 1 << 24 : 0);
+        var name = stackalloc char[64];
+        var length = NativeMethods.GetKeyNameText(keyParameter, name, 64);
+        return length > 0 ? new string(name, 0, length) : $"key 0x{VirtualKey:X2}";
     }
 
     private static bool TryParseKey(string key, out int virtualKey)

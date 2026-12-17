@@ -52,7 +52,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 |---|---|---|---|
 | Passwords | `HKLM\SOFTWARE\UserHop\Secrets\<caller SID>`, one value per target, DPAPI-encrypted with the target SID in the entropy: as the caller, or as SYSTEM for SYSTEM tasks | Administrators, SYSTEM | Administrators, SYSTEM; only the caller (or SYSTEM) can decrypt |
 | Machine config: install folder | `HKLM\SOFTWARE\UserHop` | Administrators | Users |
-| Hop record: targets, hotkeys, per-target hooks (`Hops\<target SID>`); hooks for every hop; created shortcuts | `HKCU\Software\UserHop` | That user | That user |
+| Hop record: targets, per-target hooks (`Hops\<target SID>`); hooks for every hop; created shortcuts | `HKCU\Software\UserHop` | That user | That user |
 | Icons | `%LOCALAPPDATA%\UserHop\Icons` | That user | That user |
 
 ## 4. Security
@@ -102,7 +102,7 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
 3. **Password-based hops:** `add` / `remove`, tasks created on first `add`, no user list. Done.
 4. **SYSTEM tasks:** standard accounts can hop; admins can opt in with `--system` and back with `--as-me`. Tested live with an admin account switched to SYSTEM. Done; a real standard account is still to test (manual test 6).
 5. **Extras.** Done.
-   - Shortcut hotkeys (`add --hotkey`, `hotkey`), set on the Start menu shortcut, where Windows listens for them. The same keys in two accounts act as a toggle, so no separate toggle shortcut.
+   - Shortcut hotkeys (`add --hotkey`, `hotkey`), set on the Start menu shortcut, where Windows listens for them. The shortcut is the only record, so a key changed in its Properties counts too. The same keys in two accounts act as a toggle, so no separate toggle shortcut.
    - `hook` command with hooks for every hop and per target.
    - A "UserHop" Start shortcut with its own AppUserModelID: pinned, its jump list has a "Switch to" task per hop, and a click hops to the only target or shows a picker.
    - An app icon, drawn by `build/draw-icon.ps1`.
