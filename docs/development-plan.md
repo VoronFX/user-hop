@@ -43,7 +43,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 
 1. The shortcut runs `UserHop.exe hop <target SID>` (unelevated, no window).
 2. The launcher runs the user's PreHop hook, if any, then starts the caller's task with `hop:<target SID>`.
-3. The worker finds the target's session, reads the stored password and calls `WTSConnectSession(target, console)`.
+3. The worker finds the target's session, reads the stored password and calls `WTSConnectSession(target, caller's session)`: onto the screen, or into the caller's Remote Desktop connection. Whether the target may be used remotely is Windows' decision (tested: the PC's screen stays locked).
    - **Target not signed in:** the caller's session is disconnected to the sign-in screen.
    - **No stored password, or Windows rejects it:** the worker shows the Windows credential prompt, checks the new password with `LogonUser`, stores it and retries.
 

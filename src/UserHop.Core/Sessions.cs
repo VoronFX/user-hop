@@ -40,13 +40,44 @@ internal static class Sessions
         }
     }
 
-    // Returns the Win32 error code, so callers can react to a rejected password.
-    public static unsafe int ConnectToConsole(int sessionId, SecretBuffer password) =>
-        WTSConnectSession((uint)sessionId, ConsoleSessionId, password.Pointer, wait: true) ? 0 : Marshal.GetLastPInvokeError();
+    // Moves the target's session to the destination: the session on screen, or a Remote Desktop
+    // connection, where Windows decides whether the target may be used remotely. Returns the Win32 error
+    // code, so callers can react to a rejected password.
+    public static unsafe int Connect(int sessionId, uint destinationSessionId, SecretBuffer password) =>
+        WTSConnectSession((uint)sessionId, destinationSessionId, password.Pointer, wait: true) ? 0 : Marshal.GetLastPInvokeError();
 
-    // Disconnects the session on screen, which shows the sign-in screen. Explicit, because a worker
-    // running as SYSTEM is in session 0, not the caller's session.
-    public static void DisconnectConsole()
+    // A session with a screen attached, local or remote; session 0 and disconnected ones have none.
+    public static unsafe bool IsActive(uint sessionId)
+    {
+        if (!WTSQuerySessionInformation(WtsCurrentServerHandle, (int)sessionId, WtsConnectState, out var buffer, out _))
+        {
+            return false;
+        }
+
+        try
+        {
+            return *(int*)buffer == WtsActive;
+        }
+        finally
+        {
+            WTSFreeMemory(buffer);
+        }
+    }
+
+    // For a target that isn't signed in. On screen, disconnecting the caller's session shows the sign-in
+    // screen; over Remote Desktop it would only end the connection, so the caller is told what to do.
+    public static void ShowSignInScreen(uint callerSessionId, Account target)
+    {
+        if (callerSessionId != ConsoleSessionId)
+        {
+            throw new UserHopException(Authorization.DescribeSignedOutOverRemoteDesktop(target));
+        }
+
+        DisconnectConsole();
+    }
+
+    // Explicit, because a worker running as SYSTEM is in session 0, not the caller's session.
+    private static void DisconnectConsole()
     {
         if (!WTSDisconnectSession(WtsCurrentServerHandle, (int)ConsoleSessionId, wait: true))
         {

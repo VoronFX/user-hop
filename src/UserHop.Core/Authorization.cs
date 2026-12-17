@@ -6,27 +6,26 @@ internal enum HopDenial
 {
     None,
     TargetIsCaller,
-    NotAtConsole,
+    NotOnADesktop,
 }
 
 // Knowing the target's password is the permission to hop: anyone who knows it can already sign in
-// as the target. What's left to check is the request's context.
+// as the target. What's left to check is the request's context. Whether the target may be used over
+// Remote Desktop is Windows' decision, made when the session moves.
 internal static class Authorization
 {
-    public static HopDenial Check(SecurityIdentifier caller, SecurityIdentifier target, uint callerSessionId, uint consoleSessionId)
-    {
-        if (caller == target)
-        {
-            return HopDenial.TargetIsCaller;
-        }
-
-        return callerSessionId == consoleSessionId ? HopDenial.None : HopDenial.NotAtConsole;
-    }
+    public static HopDenial Check(SecurityIdentifier caller, SecurityIdentifier target, bool callerSessionIsActive) =>
+        caller == target ? HopDenial.TargetIsCaller
+        : callerSessionIsActive ? HopDenial.None
+        : HopDenial.NotOnADesktop;
 
     public static string Describe(HopDenial denial, Account target) => denial switch
     {
         HopDenial.TargetIsCaller => $"You're already signed in as {target}.",
-        HopDenial.NotAtConsole => "UserHop only switches users from the session shown on this computer's screen, not from a remote session.",
+        HopDenial.NotOnADesktop => "UserHop switches from a desktop: on this PC's screen, or over Remote Desktop.",
         _ => throw new ArgumentOutOfRangeException(nameof(denial)),
     };
+
+    public static string DescribeSignedOutOverRemoteDesktop(Account target) =>
+        $"{target} isn't signed in. Connect as {target} with Remote Desktop instead.";
 }

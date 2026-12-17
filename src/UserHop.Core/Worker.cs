@@ -58,7 +58,13 @@ internal static class Worker
             var callerSession = runningAsSystem
                 ? Sessions.FindSessionOf(caller) is { } session ? (uint)session : uint.MaxValue
                 : Sessions.CurrentSessionId;
-            var denial = Authorization.Check(caller.Sid, target.Sid, callerSession, Sessions.ConsoleSessionId);
+            var callerSessionIsActive = Sessions.IsActive(callerSession);
+            if (callerSessionIsActive && ui is SessionHelperUi helperUi)
+            {
+                helperUi.SessionId = callerSession;
+            }
+
+            var denial = Authorization.Check(caller.Sid, target.Sid, callerSessionIsActive);
             if (denial != HopDenial.None)
             {
                 var message = Authorization.Describe(denial, target);
@@ -70,7 +76,7 @@ internal static class Worker
             switch (request.Operation)
             {
                 case WorkerOperation.Hop:
-                    Hop(ui, caller, target, timer);
+                    Hop(ui, caller, target, callerSession, timer);
                     break;
 
                 case WorkerOperation.SetPassword:
@@ -110,16 +116,17 @@ internal static class Worker
         }
     }
 
-    private static void Hop(IWorkerUi ui, Account caller, Account target, StageTimer timer)
+    // Into the caller's session: onto the screen, or into their Remote Desktop connection.
+    private static void Hop(IWorkerUi ui, Account caller, Account target, uint callerSession, StageTimer timer)
     {
         var targetSession = Sessions.FindSessionOf(target);
         timer.Mark("find session");
         if (targetSession is not { } sessionId)
         {
+            Sessions.ShowSignInScreen(callerSession, target);
             AuditLog.Information(
                 AuditEvent.HoppedToSignInScreen,
                 $"{caller.QualifiedName} went to the sign-in screen because {target.QualifiedName} isn't signed in.");
-            Sessions.DisconnectConsole();
             return;
         }
 
@@ -132,7 +139,7 @@ internal static class Worker
                 return;
             }
 
-            var error = Sessions.ConnectToConsole(sessionId, password);
+            var error = Sessions.Connect(sessionId, callerSession, password);
             if (error == ErrorLogonFailure)
             {
                 AuditLog.Warning(AuditEvent.PasswordRejected, $"Windows rejected the stored password of {target.QualifiedName}.");
@@ -143,7 +150,7 @@ internal static class Worker
                     return;
                 }
 
-                error = Sessions.ConnectToConsole(sessionId, password);
+                error = Sessions.Connect(sessionId, callerSession, password);
             }
 
             timer.Mark("switch");

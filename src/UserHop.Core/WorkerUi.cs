@@ -33,6 +33,9 @@ internal sealed class InSessionUi : IWorkerUi
 // this process and the helper hold their handles; nothing listens for connections.
 internal sealed unsafe class SessionHelperUi(string helperPath) : IWorkerUi
 {
+    // The caller's session once the worker has found it; until then, errors go to the screen.
+    public uint SessionId { get; set; } = Sessions.ConsoleSessionId;
+
     public SecretBuffer? PromptPassword(string message, Account account, int previousError)
     {
         var response = Exchange(new HelperRequest(HelperRequestKind.Prompt, message, account.QualifiedName, previousError));
@@ -56,7 +59,7 @@ internal sealed unsafe class SessionHelperUi(string helperPath) : IWorkerUi
 
     private byte[] Exchange(HelperRequest request)
     {
-        if (!WTSQueryUserToken(Sessions.ConsoleSessionId, out var token))
+        if (!WTSQueryUserToken(SessionId, out var token))
         {
             throw new Win32Exception();
         }

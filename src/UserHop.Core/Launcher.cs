@@ -14,7 +14,7 @@ internal static class Launcher
         timer.Mark("settings");
 
         // The worker checks again; checking here too gives a clear message without starting it.
-        var denial = Authorization.Check(caller.Sid, target.Sid, Sessions.CurrentSessionId, Sessions.ConsoleSessionId);
+        var denial = Authorization.Check(caller.Sid, target.Sid, Sessions.IsActive(Sessions.CurrentSessionId));
         if (denial != HopDenial.None)
         {
             throw new UserHopException(Authorization.Describe(denial, target));

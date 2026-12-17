@@ -28,7 +28,7 @@ internal static class OneTimeHop
     public static OneTimeResult RunElevated(Account target)
     {
         // Checked again elevated; here it spares the administrator prompt for a request that would fail.
-        var denial = Authorization.Check(Account.Current.Sid, target.Sid, Sessions.CurrentSessionId, Sessions.ConsoleSessionId);
+        var denial = Authorization.Check(Account.Current.Sid, target.Sid, Sessions.IsActive(Sessions.CurrentSessionId));
         if (denial != HopDenial.None)
         {
             throw new UserHopException(Authorization.Describe(denial, target));
@@ -88,9 +88,9 @@ internal static class OneTimeHop
 
         // By session rather than account: at a standard account's admin prompt, another account approves.
         var currentSession = Sessions.CurrentSessionId;
-        if (currentSession != Sessions.ConsoleSessionId)
+        if (!Sessions.IsActive(currentSession))
         {
-            throw new UserHopException(Authorization.Describe(HopDenial.NotAtConsole, target));
+            throw new UserHopException(Authorization.Describe(HopDenial.NotOnADesktop, target));
         }
 
         var targetSession = Sessions.FindSessionOf(target);
@@ -103,13 +103,13 @@ internal static class OneTimeHop
         var approver = Account.Current.QualifiedName;
         if (targetSession is not { } sessionId)
         {
+            Sessions.ShowSignInScreen(currentSession, target);
             AuditLog.Information(
                 AuditEvent.HoppedToSignInScreen, $"{approver} went to the sign-in screen because {target.QualifiedName} isn't signed in.");
-            Sessions.DisconnectConsole();
             return OneTimeResult.SignInScreen;
         }
 
-        var error = password is null ? PromptAndSwitch(target, sessionId) : Sessions.ConnectToConsole(sessionId, password);
+        var error = password is null ? PromptAndSwitch(target, sessionId, currentSession) : Sessions.Connect(sessionId, currentSession, password);
         timer.Mark("switch");
         switch (error)
         {
@@ -126,7 +126,7 @@ internal static class OneTimeHop
     }
 
     // Returns the last Win32 error, or null if cancelled. Attempts are capped against account lockout.
-    private static int? PromptAndSwitch(Account target, int sessionId)
+    private static int? PromptAndSwitch(Account target, int sessionId, uint destinationSessionId)
     {
         var error = 0;
         for (var attempt = 0; attempt < MaxPasswordAttempts; attempt++)
@@ -139,7 +139,7 @@ internal static class OneTimeHop
             }
 
             // UserHop never switches with an empty password.
-            error = password.Length == 0 ? ErrorLogonFailure : Sessions.ConnectToConsole(sessionId, password);
+            error = password.Length == 0 ? ErrorLogonFailure : Sessions.Connect(sessionId, destinationSessionId, password);
             if (error != ErrorLogonFailure)
             {
                 return error;

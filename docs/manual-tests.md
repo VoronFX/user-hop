@@ -34,7 +34,7 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 
 14. `userhop to A` as A: "You're already signed in as A."
 15. Run A's task with an argument in the wrong format, through the Task Scheduler API: an "unexpected arguments" dialog appears and nothing else happens. Run C's SYSTEM task the same way: no dialog (session 0 has none), and event 1005 records it.
-16. From a Remote Desktop session of A, `UserHop.exe hop B` is refused as not at the console.
+16. From a Remote Desktop session of A, a hop to B moves B's session into the Remote Desktop window, and the PC's screen stays locked. With B signed out, it says to connect as B with Remote Desktop. Optionally, with a standard account D outside Remote Desktop Users, signed in at the PC: note whether a hop to D over Remote Desktop is refused by Windows.
 
 ## Hotkeys, hooks and the jump list
 

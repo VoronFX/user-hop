@@ -14,6 +14,8 @@ internal static unsafe partial class NativeMethods
     public const int WtsCurrentSession = -1;
     public const int WtsUserName = 5;
     public const int WtsDomainName = 7;
+    public const int WtsConnectState = 8;
+    public const int WtsActive = 0;
     public static readonly nint WtsCurrentServerHandle = 0;
 
     [StructLayout(LayoutKind.Sequential)]
