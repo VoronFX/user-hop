@@ -177,8 +177,13 @@ In task mode, the per-user encryption means another admin who reads the key stil
    - Hook extension point in the launcher: pre-hop and post-hop commands read from `HKCU`, run unelevated. No setup commands for hooks yet.
    - Unit tests for the worker request format, authorization, the task definition and CLI parsing.
    - [Manual test checklist](manual-tests.md). On the development machine, steps 1, 2, 5, 6, 11 and 12 passed, and step 4 passed except the wrong-password case, which wasn't tried.
-2. **Setup experience:** `setup`, shortcuts with account-picture icons, `status` / `doctor`, and `hop --timing`.
+2. **Setup experience.** Done.
+   - `setup [--desktop]`: per-user Start menu shortcuts with round account-picture icons and a distinct AppUserModelID each.
+   - `status`, which also covers what `doctor` was meant to do.
+   - Stage timings in every "switched" event, plus `hop --timing`. Measured: 15–19 ms of UserHop work in the worker; Windows' own switch takes 1.0–1.1 s.
+   - Opt-in `install --add-to-path`.
+   - Shortcut hotkeys moved to Phase 5.
 3. **Release:** GitHub Actions, zipped builds, README with install steps and the security model, then make the repo public.
 4. **Service mode:** spikes S5–S7, the service, pipe protocol, service-mode secret store, and mode switching in `install`.
-5. **Extras:** commands to manage hooks, hotkeys, jump list, toggle shortcut.
+5. **Extras:** commands to manage hooks, shortcut hotkeys, jump list, toggle shortcut.
 6. **Optional GUI** setup window.
