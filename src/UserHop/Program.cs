@@ -61,8 +61,7 @@ internal static class Program
 
             if (args is [HopTask.RegisterVerb, var sid, var kind])
             {
-                HopTask.RegisterFromPrompt(sid, kind);
-                return 0;
+                return HopTask.RegisterFromPrompt(sid, kind) ? 0 : Elevation.CancelledExitCode;
             }
 
             if (args is [OneTimeHop.Verb, var onceTarget])
@@ -98,7 +97,7 @@ internal static class Program
         }
         catch (UserHopException e)
         {
-            Dialogs.Error("UserHop couldn't switch users", e.Message);
+            Dialogs.Error(ErrorTitle(args), e.Message);
             return 1;
         }
 #pragma warning disable CA1031 // Last-resort handler: a windowless app must show the error somewhere.
@@ -109,6 +108,14 @@ internal static class Program
             return 1;
         }
     }
+
+    private static string ErrorTitle(string[] args) => args switch
+    {
+        ["install", ..] => "UserHop couldn't be installed",
+        ["uninstall"] => "UserHop couldn't be uninstalled",
+        [HopTask.RegisterVerb, ..] => "UserHop couldn't set up your hops",
+        _ => "UserHop couldn't switch users",
+    };
 
     private static bool IsSystem()
     {

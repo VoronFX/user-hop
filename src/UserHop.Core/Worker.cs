@@ -114,7 +114,7 @@ internal static class Worker
         }
         catch (UserHopException e)
         {
-            ShowError(ui, e.Message);
+            ShowError(ui, request.Operation, e.Message);
             return 1;
         }
 #pragma warning disable CA1031 // Last-resort handler: the worker has no console, and as SYSTEM no visible desktop.
@@ -122,7 +122,7 @@ internal static class Worker
 #pragma warning restore CA1031
         {
             AuditLog.Error(AuditEvent.HopFailed, $"UserHop failed unexpectedly: {e}");
-            ShowError(ui, e.ToString());
+            ShowError(ui, request.Operation, e.ToString());
             return 1;
         }
     }
@@ -263,11 +263,17 @@ internal static class Worker
         throw new UserHopException($"The password of {target} was rejected {MaxPasswordAttempts} times. Try again later.");
     }
 
-    private static void ShowError(IWorkerUi ui, string message)
+    private static void ShowError(IWorkerUi ui, WorkerOperation operation, string message)
     {
+        var title = operation switch
+        {
+            WorkerOperation.Hop => "UserHop couldn't switch users",
+            WorkerOperation.SetPassword => "UserHop couldn't save the password",
+            _ => "UserHop couldn't delete the saved password",
+        };
         try
         {
-            ui.Error("UserHop couldn't switch users", message);
+            ui.Error(title, message);
         }
 #pragma warning disable CA1031 // Nobody is signed in on screen to show the error to; the event log has it.
         catch (Exception)

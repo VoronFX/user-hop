@@ -20,7 +20,6 @@ internal static class OneTimeHop
     public const string Verb = "once";
 
     private const int MaxPasswordAttempts = 3;
-    private const int CancelledExitCode = 3;
 
     // Without admin rights: UserHop.exe next to this program runs elevated and asks for
     // the password itself, so the password never crosses the elevation boundary.
@@ -42,7 +41,7 @@ internal static class OneTimeHop
 
         return Elevation.Run(worker, $"{Verb} {target.Sid.Value}") switch
         {
-            null or CancelledExitCode => OneTimeResult.Cancelled,
+            null => OneTimeResult.Cancelled,
             0 => OneTimeResult.Switched,
             _ => OneTimeResult.Failed,
         };
@@ -50,7 +49,7 @@ internal static class OneTimeHop
 
     public static int ToExitCode(OneTimeResult result) => result switch
     {
-        OneTimeResult.Cancelled => CancelledExitCode,
+        OneTimeResult.Cancelled => Elevation.CancelledExitCode,
         OneTimeResult.Failed => 1,
         _ => 0,
     };

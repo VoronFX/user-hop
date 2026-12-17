@@ -59,7 +59,7 @@ internal static class HopTask
             : $"Switching your UserHop task to run as {(wanted == TaskKind.System ? "SYSTEM" : "you")}; approve the administrator prompt. Your saved passwords are cleared; each is asked for again on the next switch.");
 
         var exitCode = Elevation.Run(config.WorkerPath, $"{RegisterVerb} {caller.Sid.Value} {(wanted == TaskKind.System ? SystemToken : UserToken)}")
-            ?? throw new UserHopException("Setup was cancelled at the administrator prompt.");
+            ?? throw new UserHopException("Setup was cancelled.");
         if (exitCode != 0 || GetKind(caller) != wanted)
         {
             throw new UserHopException("Couldn't set up your UserHop task. Try again, or run 'userhop status' to check the installation.");
@@ -68,8 +68,8 @@ internal static class HopTask
 
     // Runs elevated, as "UserHop.exe register-task <caller SID> user|system". A task that runs as the
     // caller may only be created by the caller themselves. A SYSTEM task may be created for another
-    // account, but only after the approving admin confirms which account gets it.
-    public static void RegisterFromPrompt(string callerSid, string kindToken)
+    // account, but only after the approving admin confirms which account gets it. Returns false if they
+    public static bool RegisterFromPrompt(string callerSid, string kindToken)
     {
         if (!Account.IsCurrentProcessElevated)
         {
@@ -109,7 +109,7 @@ internal static class HopTask
                 $"Let {caller} switch users with UserHop?",
                 $"{caller} will be able to switch to any account whose password they know, without a password prompt. They still need to know each password."))
             {
-                throw new UserHopException("Not allowed by the administrator.");
+                return false;
             }
 
             scheduler.RegisterAsSystem(
@@ -121,5 +121,7 @@ internal static class HopTask
         {
             SecretStore.DeleteOwnedBy(caller.Sid);
         }
+
+        return true;
     }
 }

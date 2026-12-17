@@ -8,7 +8,10 @@ namespace UserHop;
 // console, and ShellExecute has no "run as administrator" for .com files.
 internal static class Elevation
 {
-    // The exit code, or null if the prompt was cancelled.
+    // The elevated run exits with this when the user cancelled there, for example by answering No.
+    public const int CancelledExitCode = 3;
+
+    // The exit code, or null if the prompt or the elevated run was cancelled.
     public static int? Run(string workerPath, string arguments)
     {
         Process process;
@@ -28,7 +31,7 @@ internal static class Elevation
         using (process)
         {
             process.WaitForExit();
-            return process.ExitCode;
+            return process.ExitCode == CancelledExitCode ? null : process.ExitCode;
         }
     }
 }
