@@ -7,22 +7,29 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 - `WTSConnectSession` (what `tscon` wraps) needs **admin rights** even with the correct password: an unelevated call fails with error 5. So some part of the app must run elevated without prompting the user each time.
 - Whatever runs elevated must live in a folder that only admins can write to. A folder under `C:\` inherits "Authenticated Users: Modify", so any user could drop a `hostfxr.dll` or `wtsapi32.dll` next to the exe and get code execution with admin rights the next time someone hops.
 - Passwords must not be readable by unelevated programs. A DPAPI `CurrentUser` file and Windows Credential Manager both fail this: any program running as the user can decrypt or read them.
-- The elevated worker gets the user's environment variables, which any program running as the user can set. A regular .NET build would load code from `DOTNET_STARTUP_HOOKS`, `CORECLR_PROFILER_PATH` or `DOTNET_ROOT`. The native (NativeAOT) build supports none of these, so it's required, not just faster.
+- A worker running as the user gets the user's environment variables, which any program running as the user can set. A regular .NET build would load code from `DOTNET_STARTUP_HOOKS`, `CORECLR_PROFILER_PATH` or `DOTNET_ROOT`. The native (NativeAOT) build supports none of these, so it's required, not just faster.
 
 ## 2. Design
 
 **Knowing the target's password is the permission to hop.** Anyone who knows it can already sign in as the target, so a hop gives nothing new. There's no user list and no rules: a hop exists once its caller has stored the target's password. One-way hops come naturally. A parent who knows a child's password can hop to the child; the child, not knowing the parent's password, can't hop back.
 
-- **Only admin accounts can hop.** The worker runs elevated as the caller, so the caller must be an admin. Targets can be any account.
-- **Each caller has one scheduled task**: "highest privileges", interactive token, runnable only by that caller (DACL `D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;<caller SID>)`). It's created through one UAC prompt the first time the caller runs `userhop add`.
-- **The worker** (`UserHop.exe worker <op>:<target SID>`) runs in the caller's session, elevated. It accepts only that exact argument format, checks that the caller's session is the one on screen and that the target isn't the caller, then hops, stores a password or forgets one.
+- **Each caller has one scheduled task**, runnable only by that caller (DACL `D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;<caller SID>)`). It's created through one UAC prompt the first time the caller runs `userhop add`, in one of two kinds:
+
+  | Kind | Who | How it runs | Worker arguments |
+  |---|---|---|---|
+  | **As the caller** | Admins, the default (`--as-me`) | Interactive token, highest privileges, in the caller's session | `worker <op>:<target SID>` |
+  | **As SYSTEM** | Standard accounts always; admins with `--system` | Session 0. An admin approves it once; for another account, after a dialog naming that account. | `worker <caller SID> <op>:<target SID>`; the caller is fixed when the task is created, since a SYSTEM process can't tell who started it |
+
+- **The worker** accepts only those exact argument formats, and the form must match its identity: a SYSTEM worker requires the caller argument, a worker running as the caller rejects it. It checks that the caller's session is the one on screen and that the target isn't the caller, then hops, stores a password or forgets one.
+- **A SYSTEM worker can't show windows** (session 0 has no visible desktop). It starts `UserHop.exe ui` in the caller's session as the caller, writes one request to its standard input and reads the answer from its standard output: a password, or nothing for messages. The pipes are anonymous; nothing listens.
+- **Changing a caller's task kind clears their stored passwords:** the new identity can't decrypt the old ones.
 
 ### Commands
 
 | Command | Who | What |
 |---|---|---|
 | `userhop install [--add-to-path]` | Admin, once per PC | Copies the program to Program Files, creates the password key and the event source |
-| `userhop add <user> [--desktop]` | Each person who wants to hop | Creates their task if needed (one UAC prompt), the "Switch to <user>" shortcut, and asks for `<user>`'s password |
+| `userhop add <user> [--desktop] [--system \| --as-me]` | Each person who wants to hop | Creates their task if needed (one UAC prompt), the "Switch to <user>" shortcut, and asks for `<user>`'s password. The option changes the task kind. |
 | `userhop remove <user>` | The caller | Deletes the shortcut and the stored password |
 | `userhop password <user>` | The caller | Asks for and stores a new password |
 | `userhop status` | Anyone | Checks the installation; elevated, also checks each stored password |
@@ -41,7 +48,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 
 | Data | Where | Who can write | Who can read |
 |---|---|---|---|
-| Passwords | `HKLM\SOFTWARE\UserHop\Secrets\<caller SID>`, one value per target, DPAPI-encrypted as the caller with the target SID in the entropy | Administrators, SYSTEM | Administrators, SYSTEM; only the caller can decrypt |
+| Passwords | `HKLM\SOFTWARE\UserHop\Secrets\<caller SID>`, one value per target, DPAPI-encrypted with the target SID in the entropy: as the caller, or as SYSTEM for SYSTEM tasks | Administrators, SYSTEM | Administrators, SYSTEM; only the caller (or SYSTEM) can decrypt |
 | Machine config: install folder | `HKLM\SOFTWARE\UserHop` | Administrators | Users |
 | Shortcut record, hooks | `HKCU\Software\UserHop` | That user | That user |
 | Icons | `%LOCALAPPDATA%\UserHop\Icons` | That user | That user |
@@ -73,7 +80,7 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
 | Switching from SYSTEM with an empty password (spike S6) | Dropped | It's the "session hijacking" technique malware uses; security software flags it and it relies on undocumented behavior. |
 | User list and hop rules | Replaced by "password = permission" | Simpler, and one-way hops follow from who knows which password. |
 | Tasks for every admin at install | Dropped | Tasks are created on a caller's first `add`. |
-| Standard accounts as callers | Not supported | Would need a per-caller SYSTEM task and a prompt helper in the caller's session. Revisit only on real demand. |
+| Tasks that run as an approving admin instead of SYSTEM | Rejected | Interactive tokens need the admin signed in, stored-password tasks break on every password change, and S4U logons can't use DPAPI. No security gain over SYSTEM. |
 | Regular (non-native) .NET build | Rejected | 4–5x slower start-up, and environment variables could load code into the elevated worker (see Constraints). |
 
 ## 8. Spike results (Windows 10 22H2, one local and one Microsoft account, both admins)
@@ -91,7 +98,8 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
 1. **Core and task mode.** Done.
 2. **Setup experience:** shortcuts with round account-picture icons, `status`, hop timings, `install --add-to-path`. Done.
 3. **Password-based hops:** `add` / `remove`, tasks created on first `add`, no user list. Done.
-4. **Extras:** commands to manage hooks, shortcut hotkeys, jump list, a "toggle" shortcut for two-account setups.
-5. **Optional setup window** (WinUI 3, which supports NativeAOT).
-6. **Release prep:** version number, README, license, GitHub Actions workflows, security review, remaining manual tests.
-7. **Publish:** commit email and license decisions, public repo, first release, install on the second PC.
+4. **SYSTEM tasks:** standard accounts can hop; admins can opt in with `--system` and back with `--as-me`. Tested live with an admin account switched to SYSTEM. Done; a real standard account is still to test (manual test 6).
+5. **Extras:** commands to manage hooks, shortcut hotkeys, jump list, a "toggle" shortcut for two-account setups.
+6. **Optional setup window** (WinUI 3, which supports NativeAOT).
+7. **Release prep:** version number, README, license, GitHub Actions workflows, security review, remaining manual tests.
+8. **Publish:** commit email and license decisions, public repo, first release, install on the second PC.

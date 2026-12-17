@@ -13,28 +13,33 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 
 ## Setting up hops
 
-4. As A: `userhop add B`. One UAC prompt creates A's task; Task Scheduler shows `\UserHop\<A's SID>`, and unelevated, B doesn't see it. The "Switch to B" shortcut has B's round account picture. In the password prompt, a wrong password is rejected with a message; the correct one shows "Password saved". Events: 1004, 1003.
-5. As A: `userhop add C` (one-way hop to a standard account): no UAC prompt this time. As C: `userhop add A` refuses with "Only administrator accounts can hop".
-6. As B: `userhop add A`, entering A's password.
+4. As A: `userhop add B`. One UAC prompt creates A's task, which runs as A (`userhop status`: "runs as you"); unelevated, B doesn't see it. The "Switch to B" shortcut has B's round account picture. In the password prompt, a wrong password is rejected with a message; the correct one shows "Password saved". Events: 1004, 1003.
+5. As A: `userhop add C` (a one-way hop to a standard account): no UAC prompt this time.
+6. As C: `userhop add A`. The UAC prompt asks for an administrator's credentials; after entering A's, a dialog asks "Let C switch users with UserHop?".
+   - Answering No creates nothing, and `add` reports that it couldn't set up the task.
+   - Answering Yes creates `\UserHop\<C's SID>` running as SYSTEM. The password prompt for A appears on C's screen; the correct password shows "Password saved". `userhop status` as C says "runs as SYSTEM".
+   - `userhop add A --as-me` as C refuses: standard accounts always use SYSTEM.
+7. As B: `userhop add A`, entering A's password. Then `userhop add A --system`: one UAC prompt, `status` says "runs as SYSTEM", and the next hop asks for A's password again. `userhop add A --as-me` switches back the same way.
 
 ## Hops
 
-7. Hop A → B → A with the shortcuts: no prompts. Event 1000 each time, with timings.
-8. Change B's password, then hop from A: the prompt says the stored password was rejected; the new one switches. Events: 1004, 1003, 1000.
-9. Sign B out, then hop from A to B: the screen goes to the sign-in screen. Event 1001.
-10. With the network off, run `userhop password B` as A for a Microsoft-account B: the password is accepted and stored.
-11. As A: `userhop remove C`. The shortcut and icon are gone, the stored password is deleted (event 1007), and `userhop status` (elevated) no longer lists C.
+8. Hop A → B → A with the shortcuts: no prompts. Event 1000 each time, with timings.
+9. As C, hop to A with the shortcut: no prompt, the switch is made by SYSTEM. Event 1000 names C as the caller.
+10. Change B's password, then hop from A: the prompt says the stored password was rejected; the new one switches. Events: 1004, 1003, 1000. Repeat from a SYSTEM task (C to A after changing A's password): the prompt appears on C's screen.
+11. Sign B out, then hop from A to B: the screen goes to the sign-in screen. Event 1001. Repeat from C's SYSTEM task.
+12. With the network off, run `userhop password B` as A for a Microsoft-account B: the password is accepted and stored.
+13. As A: `userhop remove C`. The shortcut and icon are gone, the stored password is deleted (event 1007), and `userhop status` (elevated) no longer lists C.
 
 ## Refusals
 
-12. `userhop hop A` as A: "You're already signed in as A."
-13. Run A's task with an argument in the wrong format, through the Task Scheduler API: an "unexpected arguments" dialog appears and nothing else happens.
-14. From a Remote Desktop session of A, `UserHop.exe hop B` is refused as not at the console.
+14. `userhop hop A` as A: "You're already signed in as A."
+15. Run A's task with an argument in the wrong format, through the Task Scheduler API: an "unexpected arguments" dialog appears and nothing else happens. Run C's SYSTEM task the same way: no dialog (session 0 has none), and event 1005 records it.
+16. From a Remote Desktop session of A, `UserHop.exe hop B` is refused as not at the console.
 
 ## Hooks
 
-15. Set `HKCU\Software\UserHop\PreHop` to a command that writes a file and `PostHop` to another. Both run on a hop, without admin rights.
+17. Set `HKCU\Software\UserHop\PreHop` to a command that writes a file and `PostHop` to another. Both run on a hop, without admin rights.
 
 ## Uninstall
 
-16. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone, along with the current user's shortcuts. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it.
+18. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone, along with the current user's shortcuts. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it.
