@@ -166,6 +166,96 @@ internal static unsafe partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool AllowSetForegroundWindow(int processId);
 
+    // Starting the session helper as the console user, from SYSTEM
+    public const uint HandleFlagInherit = 0x1;
+    public const uint CreateUnicodeEnvironment = 0x400;
+    public const int StartfUseStdHandles = 0x100;
+    public const uint Infinite = 0xFFFFFFFF;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SecurityAttributes
+    {
+        public int Length;
+        public nint SecurityDescriptor;
+        public int InheritHandle;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct StartupInfo
+    {
+        public int Size;
+        public char* Reserved;
+        public char* Desktop;
+        public char* Title;
+        public int X;
+        public int Y;
+        public int XSize;
+        public int YSize;
+        public int XCountChars;
+        public int YCountChars;
+        public int FillAttribute;
+        public int Flags;
+        public short ShowWindow;
+        public short Reserved2Size;
+        public nint Reserved2;
+        public nint StdInput;
+        public nint StdOutput;
+        public nint StdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ProcessInformation
+    {
+        public nint Process;
+        public nint Thread;
+        public int ProcessId;
+        public int ThreadId;
+    }
+
+    [LibraryImport("wtsapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool WTSQueryUserToken(uint sessionId, out nint token);
+
+    [LibraryImport("userenv.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CreateEnvironmentBlock(out nint environment, nint token, [MarshalAs(UnmanagedType.Bool)] bool inherit);
+
+    [LibraryImport("userenv.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DestroyEnvironmentBlock(nint environment);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CreatePipe(out nint readPipe, out nint writePipe, SecurityAttributes* attributes, uint size);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetHandleInformation(nint handle, uint mask, uint flags);
+
+    [LibraryImport("advapi32.dll", EntryPoint = "CreateProcessAsUserW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CreateProcessAsUser(
+        nint token,
+        string? applicationName,
+        char* commandLine,
+        nint processAttributes,
+        nint threadAttributes,
+        [MarshalAs(UnmanagedType.Bool)] bool inheritHandles,
+        uint creationFlags,
+        nint environment,
+        string? currentDirectory,
+        StartupInfo* startupInfo,
+        out ProcessInformation processInformation);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial uint WaitForSingleObject(nint handle, uint milliseconds);
+
+    // Dialog buttons and results
+    public const int TdcbfYesButton = 0x2;
+    public const int TdcbfNoButton = 0x4;
+    public const int IdYes = 6;
+    public static readonly nint TdWarningIcon = 0xFFFF;
+
     // COM
     public const uint ClsctxInprocServer = 0x1;
 

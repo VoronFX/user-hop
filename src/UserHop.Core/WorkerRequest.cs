@@ -11,7 +11,9 @@ internal enum WorkerOperation
 
 // What the launcher asks the elevated worker to do, passed through the scheduled task as a single
 // argument. The worker runs with admin rights, so parsing accepts nothing but the exact format.
-internal readonly record struct WorkerRequest(WorkerOperation Operation, SecurityIdentifier Target)
+// Tasks that run as SYSTEM put the caller's SID before that argument, fixed when the task was created;
+// tasks that run as the caller don't, because the worker's own identity is the caller.
+internal readonly record struct WorkerRequest(WorkerOperation Operation, SecurityIdentifier Target, SecurityIdentifier? Caller = null)
 {
     public const string Verb = "worker";
 
@@ -33,12 +35,23 @@ internal readonly record struct WorkerRequest(WorkerOperation Operation, Securit
     public static bool TryParse(IReadOnlyList<string> args, out WorkerRequest request)
     {
         request = default;
-        if (args.Count != 2 || args[0] != Verb)
+        if (args.Count is not (2 or 3) || args[0] != Verb)
         {
             return false;
         }
 
-        var parts = args[1].Split(':');
+        SecurityIdentifier? caller = null;
+        if (args.Count == 3)
+        {
+            if (!SidText.TryParse(args[1], out var fixedCaller))
+            {
+                return false;
+            }
+
+            caller = fixedCaller;
+        }
+
+        var parts = args[^1].Split(':');
         WorkerOperation? operation = parts[0] switch
         {
             HopToken => WorkerOperation.Hop,
@@ -52,7 +65,7 @@ internal readonly record struct WorkerRequest(WorkerOperation Operation, Securit
             return false;
         }
 
-        request = new WorkerRequest(operation.Value, target);
+        request = new WorkerRequest(operation.Value, target, caller);
         return true;
     }
 }

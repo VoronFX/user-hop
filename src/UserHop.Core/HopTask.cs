@@ -1,39 +1,67 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Xml.Linq;
 using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
+
+internal enum TaskKind
+{
+    // Runs as the caller, elevated. The default for admin accounts.
+    User,
+
+    // Runs as SYSTEM. Required for standard accounts; optional for admins.
+    System,
+}
 
 // The caller's own scheduled task, created the first time they add a hop.
 internal static class HopTask
 {
     public const string RegisterVerb = "register-task";
 
-    public static bool Exists(Account user) =>
-        TaskScheduler.Connect().GetTaskXml(TaskDefinition.FolderPath, TaskDefinition.TaskName(user.Sid)) is not null;
+    private const string UserToken = "user";
+    private const string SystemToken = "system";
+    private static readonly XNamespace s_taskNamespace = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
-    // Only admin accounts can hop: a standard account's "highest privileges" task runs without
-    // admin rights, and switching sessions needs them.
-    public static void EnsureRegistered(Account caller, HopConfig config, TextWriter output)
+    public static TaskKind? GetKind(Account caller)
     {
-        if (Exists(caller))
+        var xml = TaskScheduler.Connect().GetTaskXml(TaskDefinition.FolderPath, TaskDefinition.TaskName(caller.Sid));
+        if (xml is null)
+        {
+            return null;
+        }
+
+        var userId = XDocument.Parse(xml).Descendants(s_taskNamespace + "UserId").FirstOrDefault()?.Value;
+        return userId == WellKnownSids.LocalSystem.Value || string.Equals(userId, "SYSTEM", StringComparison.OrdinalIgnoreCase)
+            ? TaskKind.System
+            : TaskKind.User;
+    }
+
+    public static void EnsureRegistered(Account caller, HopConfig config, bool runAsSystem, TextWriter output)
+    {
+        var isAdministrator = Account.GetLocalAdministrators().Contains(caller.Sid);
+        var existing = GetKind(caller);
+
+        // A standard account's task must run as SYSTEM: its own "highest privileges" token has no admin
+        // rights, and switching sessions needs them.
+        var wanted = !isAdministrator || runAsSystem ? TaskKind.System : existing ?? TaskKind.User;
+        if (existing == wanted)
         {
             return;
         }
 
-        if (!Account.GetLocalAdministrators().Contains(caller.Sid))
-        {
-            throw new UserHopException("Only administrator accounts can hop. Ask an admin to set up the hop from their account instead.");
-        }
+        output.WriteLine(
+            !isAdministrator ? "Setting up UserHop for your account needs an administrator: ask one to enter their password in the prompt."
+            : existing is null ? "Setting up UserHop for your account; approve the administrator prompt once."
+            : "Switching your UserHop task to run as SYSTEM; approve the administrator prompt. Your stored passwords are cleared and asked again on the next hop.");
 
-        output.WriteLine("Setting up UserHop for your account; approve the administrator prompt once.");
         Process process;
         try
         {
             // ShellExecute has no "run as administrator" verb for .com files, so elevate UserHop.exe.
             process = Process.Start(new ProcessStartInfo(config.WorkerPath)
             {
-                Arguments = $"{RegisterVerb} {caller.Sid.Value}",
+                Arguments = $"{RegisterVerb} {caller.Sid.Value} {(wanted == TaskKind.System ? SystemToken : UserToken)}",
                 UseShellExecute = true,
                 Verb = "runas",
                 WindowStyle = ProcessWindowStyle.Hidden,
@@ -51,34 +79,67 @@ internal static class HopTask
         using (process)
         {
             process.WaitForExit();
-            if (process.ExitCode != 0 || !Exists(caller))
+            if (process.ExitCode != 0 || GetKind(caller) != wanted)
             {
-                throw new UserHopException("Couldn't create your UserHop task. Try again, or run 'userhop status' to check the installation.");
+                throw new UserHopException("Couldn't set up your UserHop task. Try again, or run 'userhop status' to check the installation.");
             }
         }
     }
 
-    // Runs elevated. Registers the task only for the account that approved the prompt, so another
-    // admin's credentials can't create a task for someone else.
-    public static void RegisterForCurrentUser(string expectedSid)
+    // Runs elevated, as "UserHop.exe register-task <caller SID> user|system". A task that runs as the
+    // caller may only be created by the caller themselves. A SYSTEM task may be created for another
+    // account, but only after the approving admin confirms which account gets it.
+    public static void RegisterFromPrompt(string callerSid, string kindToken)
     {
         if (!Account.IsCurrentProcessElevated)
         {
             throw new UserHopException("This command must run elevated.");
         }
 
-        var user = Account.Current;
-        if (user.Sid.Value != expectedSid)
+        TaskKind? kind = kindToken switch
         {
-            throw new UserHopException("The administrator prompt was approved by a different account.");
+            UserToken => TaskKind.User,
+            SystemToken => TaskKind.System,
+            _ => null,
+        };
+        if (kind is null || !SidText.TryParse(callerSid, out var sid))
+        {
+            throw new UserHopException("Unexpected arguments.");
         }
 
+        var caller = Account.FromSid(sid);
+        var approver = Account.Current;
         var config = HopConfig.LoadInstalled();
-        TaskScheduler.Connect().Register(
-            TaskDefinition.FolderName,
-            TaskDefinition.TaskName(user.Sid),
-            TaskDefinition.Xml(user, config.WorkerPath),
-            user,
-            TaskDefinition.Sddl(user.Sid));
+        var previous = GetKind(caller);
+        var scheduler = TaskScheduler.Connect();
+
+        if (kind == TaskKind.User)
+        {
+            if (approver.Sid != caller.Sid)
+            {
+                throw new UserHopException("The administrator prompt was approved by a different account.");
+            }
+
+            scheduler.RegisterForUser(
+                TaskDefinition.FolderName, TaskDefinition.TaskName(caller.Sid), TaskDefinition.Xml(caller, config.WorkerPath), caller, TaskDefinition.Sddl(caller.Sid));
+        }
+        else
+        {
+            if (approver.Sid != caller.Sid && !Dialogs.Confirm(
+                $"Let {caller} switch users with UserHop?",
+                $"{caller} will be able to switch to any account whose password they know, without a password prompt. They still need to know each password."))
+            {
+                throw new UserHopException("Not allowed by the administrator.");
+            }
+
+            scheduler.RegisterAsSystem(
+                TaskDefinition.FolderName, TaskDefinition.TaskName(caller.Sid), TaskDefinition.SystemXml(caller, config.WorkerPath), TaskDefinition.Sddl(caller.Sid));
+        }
+
+        // Passwords stored by the previous identity can't be decrypted by the new one.
+        if (previous is not null && previous != kind)
+        {
+            SecretStore.DeleteOwnedBy(caller.Sid);
+        }
     }
 }

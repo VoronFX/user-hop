@@ -1,3 +1,4 @@
+using System.Security.Principal;
 using UserHop;
 
 internal static class Program
@@ -10,13 +11,30 @@ internal static class Program
         {
             if (WorkerRequest.TryParse(args, out var request))
             {
-                Worker.Run(request);
-                return 0;
+                return Worker.Run(request);
             }
 
-            if (args is [HopTask.RegisterVerb, var sid])
+            if (args is [WorkerRequest.Verb, ..])
             {
-                HopTask.RegisterForCurrentUser(sid);
+                AuditLog.Warning(AuditEvent.RequestDenied, $"Ignored a worker request with unexpected arguments: {string.Join(' ', args)}");
+
+                // As SYSTEM there's no visible desktop; a dialog would only hang the task.
+                if (!IsSystem())
+                {
+                    Dialogs.Error("UserHop was started with unexpected arguments", "The request was ignored.");
+                }
+
+                return 2;
+            }
+
+            if (args is [SessionHelper.Verb])
+            {
+                return SessionHelper.Run();
+            }
+
+            if (args is [HopTask.RegisterVerb, var sid, var kind])
+            {
+                HopTask.RegisterFromPrompt(sid, kind);
                 return 0;
             }
 
@@ -43,5 +61,11 @@ internal static class Program
             Dialogs.Error("UserHop failed unexpectedly", e.ToString());
             return 1;
         }
+    }
+
+    private static bool IsSystem()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return identity.User == WellKnownSids.LocalSystem;
     }
 }

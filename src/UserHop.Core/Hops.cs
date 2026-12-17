@@ -3,7 +3,7 @@ namespace UserHop;
 // A hop exists when its caller has stored the target's password: knowing it is the permission.
 internal static class Hops
 {
-    public static void Add(string targetNameOrSid, bool onDesktop, TextWriter output)
+    public static void Add(string targetNameOrSid, bool onDesktop, bool runAsSystem, TextWriter output)
     {
         var config = HopConfig.LoadInstalled();
         var caller = Account.Current;
@@ -13,7 +13,7 @@ internal static class Hops
             throw new UserHopException(Authorization.Describe(HopDenial.TargetIsCaller, target));
         }
 
-        HopTask.EnsureRegistered(caller, config, output);
+        HopTask.EnsureRegistered(caller, config, runAsSystem, output);
 
         var shortcut = Shortcuts.Create(target, config, onDesktop);
         var icon = shortcut.HasAccountPicture ? "with their account picture" : "with the default icon (no account picture)";
@@ -30,7 +30,7 @@ internal static class Hops
         var target = Account.Resolve(targetNameOrSid);
 
         var removedShortcut = Shortcuts.Remove(target);
-        if (HopTask.Exists(caller))
+        if (HopTask.GetKind(caller) is not null)
         {
             _ = Launcher.Request(WorkerOperation.Forget, target.Sid.Value);
         }

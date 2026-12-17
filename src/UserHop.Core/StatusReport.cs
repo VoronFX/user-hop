@@ -36,7 +36,12 @@ internal static class StatusReport
 
         output.WriteLine($"Installed in {config.InstallDirectory}.");
         CheckInstallFolder(config, problems);
-        var hasTask = CheckOwnTask(config, caller, problems);
+        var taskKind = CheckOwnTask(config, caller, problems);
+        if (taskKind is { } kind)
+        {
+            output.WriteLine(kind == TaskKind.System ? "Your hop task runs as SYSTEM." : "Your hop task runs as you, elevated.");
+        }
+
         if (Registry.LocalMachine.OpenSubKey(PasswordlessKeyPath)?.GetValue("DevicePasswordLessBuildVersion") is 2)
         {
             problems.Add("Windows Hello sign-in is required for Microsoft accounts on this PC, so their passwords may not work for switching. Turn off 'Only allow Windows Hello sign-in' in Settings > Accounts > Sign-in options.");
@@ -44,7 +49,7 @@ internal static class StatusReport
 
         output.WriteLine();
         output.WriteLine("Your hops:");
-        if (!hasTask)
+        if (taskKind is null)
         {
             output.WriteLine("  None yet. Set one up with 'userhop add <user>'.");
         }
@@ -58,7 +63,7 @@ internal static class StatusReport
 
             foreach (var target in targets)
             {
-                output.WriteLine($"  {DescribeHop(caller, target, problems)}");
+                output.WriteLine($"  {DescribeHop(caller, target, checkPassword: taskKind == TaskKind.User, problems)}");
             }
         }
         else
@@ -88,7 +93,7 @@ internal static class StatusReport
         return false;
     }
 
-    private static string DescribeHop(Account caller, SecurityIdentifier sid, List<string> problems)
+    private static string DescribeHop(Account caller, SecurityIdentifier sid, bool checkPassword, List<string> problems)
     {
         Account target;
         try
@@ -107,7 +112,9 @@ internal static class StatusReport
         var shortcut = File.Exists(Path.Combine(Shortcuts.StartMenuFolder, Shortcuts.FileName(target)))
             ? "shortcut in Start"
             : $"no shortcut (run 'userhop add {target.Name}')";
-        return $"{target.Name}: {session}; {shortcut}; {DescribePassword(caller, target, problems)}";
+        // Passwords stored by a SYSTEM task are encrypted for SYSTEM; this process can't decrypt them.
+        var password = checkPassword ? DescribePassword(caller, target, problems) : "password stored for SYSTEM, checked on the next hop";
+        return $"{target.Name}: {session}; {shortcut}; {password}";
     }
 
     private static string DescribePassword(Account caller, Account target, List<string> problems)
@@ -160,13 +167,13 @@ internal static class StatusReport
         }
     }
 
-    // Returns false if the caller has no task yet, which is normal before their first 'add'.
-    private static bool CheckOwnTask(HopConfig config, Account caller, List<string> problems)
+    // Returns null if the caller has no task yet, which is normal before their first 'add'.
+    private static TaskKind? CheckOwnTask(HopConfig config, Account caller, List<string> problems)
     {
         var xml = TaskScheduler.Connect().GetTaskXml(TaskDefinition.FolderPath, TaskDefinition.TaskName(caller.Sid));
         if (xml is null)
         {
-            return false;
+            return null;
         }
 
         if (!xml.Contains(System.Security.SecurityElement.Escape(config.WorkerPath), StringComparison.OrdinalIgnoreCase))
@@ -174,6 +181,6 @@ internal static class StatusReport
             problems.Add($"Your UserHop task doesn't run {config.WorkerPath}. An admin can fix it with 'userhop uninstall' and 'userhop install'; then add your hops again.");
         }
 
-        return true;
+        return HopTask.GetKind(caller);
     }
 }

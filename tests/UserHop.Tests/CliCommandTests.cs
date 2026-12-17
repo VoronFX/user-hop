@@ -21,17 +21,20 @@ public sealed class CliCommandTests
     }
 
     [Theory]
-    [InlineData(false, false, false, "add", "bob")]
-    [InlineData(true, false, false, "add", "bob", "--desktop")]
-    [InlineData(false, false, false, "hop", "bob")]
-    [InlineData(false, true, false, "hop", "bob", "--timing")]
-    [InlineData(false, false, false, "install")]
-    [InlineData(false, false, true, "install", "--add-to-path")]
-    public void ParsesOptions(bool onDesktop, bool timing, bool addToPath, params string[] args)
+    [InlineData(false, false, false, false, "add", "bob")]
+    [InlineData(true, false, false, false, "add", "bob", "--desktop")]
+    [InlineData(false, true, false, false, "add", "bob", "--system")]
+    [InlineData(true, true, false, false, "add", "bob", "--system", "--desktop")]
+    [InlineData(false, false, false, false, "hop", "bob")]
+    [InlineData(false, false, true, false, "hop", "bob", "--timing")]
+    [InlineData(false, false, false, false, "install")]
+    [InlineData(false, false, false, true, "install", "--add-to-path")]
+    public void ParsesOptions(bool onDesktop, bool runAsSystem, bool timing, bool addToPath, params string[] args)
     {
         var command = CliCommand.Parse(args);
 
         Assert.Equal(onDesktop, command.OnDesktop);
+        Assert.Equal(runAsSystem, command.RunAsSystem);
         Assert.Equal(timing, command.Timing);
         Assert.Equal(addToPath, command.AddToPath);
     }
@@ -43,6 +46,7 @@ public sealed class CliCommandTests
     [InlineData("add", "--desktop")]
     [InlineData("add", "bob", "--laptop")]
     [InlineData("add", "bob", "carol")]
+    [InlineData("add", "bob", "--system", "--system")]
     [InlineData("remove")]
     [InlineData("hop")]
     [InlineData("hop", "alice", "bob")]

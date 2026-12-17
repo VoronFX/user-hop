@@ -12,9 +12,9 @@ internal static unsafe class PasswordPrompt
 
     // Shows the standard Windows credential dialog with the user name filled in. Returns null if
     // the user cancels. previousError, when not 0, makes the dialog explain why it asks again.
-    public static SecretBuffer? Show(string message, Account account, int previousError)
+    public static SecretBuffer? Show(string message, string userName, int previousError)
     {
-        var packed = PackUserName(account.QualifiedName);
+        var packed = PackUserName(userName);
         fixed (char* caption = "UserHop")
         fixed (char* text = message)
         fixed (byte* inBuffer = packed)

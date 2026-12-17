@@ -24,6 +24,18 @@ public sealed class TaskDefinitionTests
     }
 
     [Fact]
+    public void RunsTheSystemWorkerWithTheCallerFixedBeforeTheLaunchersArgument()
+    {
+        var xml = XDocument.Parse(TaskDefinition.SystemXml(s_alice, @"C:\Program Files\UserHop\UserHop.exe"));
+
+        var principal = xml.Descendants(s_task + "Principal").Single();
+        Assert.Equal("S-1-5-18", principal.Element(s_task + "UserId")?.Value);
+        Assert.Null(principal.Element(s_task + "LogonType"));
+        Assert.Equal("HighestAvailable", principal.Element(s_task + "RunLevel")?.Value);
+        Assert.Equal("worker S-1-5-21-1-2-3-1001 $(Arg0)", xml.Descendants(s_task + "Arguments").Single().Value);
+    }
+
+    [Fact]
     public void LetsOnlyItsOwnUserReadAndRunTheTask() =>
         Assert.Equal("D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;S-1-5-21-1-2-3-1001)", TaskDefinition.Sddl(s_alice.Sid));
 }

@@ -7,6 +7,7 @@ internal sealed class TaskScheduler
 {
     private const int TaskCreateOrUpdate = 6;
     private const int TaskLogonInteractiveToken = 3;
+    private const int TaskLogonServiceAccount = 5;
     private const int HResultFileNotFound = unchecked((int)0x80070002);
     private const int HResultPathNotFound = unchecked((int)0x80070003);
 
@@ -67,13 +68,11 @@ internal sealed class TaskScheduler
         });
     }
 
-    public void Register(string folderName, string taskName, string xml, Account user, string sddl)
-    {
-        var folder = GetOrCreateFolder(folderName);
-        WithBstr(user.QualifiedName, userId =>
-            WithBstr(sddl, security =>
-                _ = folder.RegisterTask(taskName, xml, TaskCreateOrUpdate, userId, default, TaskLogonInteractiveToken, security)));
-    }
+    public void RegisterForUser(string folderName, string taskName, string xml, Account user, string sddl) =>
+        Register(folderName, taskName, xml, user.QualifiedName, TaskLogonInteractiveToken, sddl);
+
+    public void RegisterAsSystem(string folderName, string taskName, string xml, string sddl) =>
+        Register(folderName, taskName, xml, "SYSTEM", TaskLogonServiceAccount, sddl);
 
     public void DeleteTask(string folderPath, string taskName)
     {
@@ -108,6 +107,14 @@ internal sealed class TaskScheduler
         {
             Marshal.FreeBSTR(bstr);
         }
+    }
+
+    private void Register(string folderName, string taskName, string xml, string userId, int logonType, string sddl)
+    {
+        var folder = GetOrCreateFolder(folderName);
+        WithBstr(userId, user =>
+            WithBstr(sddl, security =>
+                _ = folder.RegisterTask(taskName, xml, TaskCreateOrUpdate, user, default, logonType, security)));
     }
 
     private ITaskFolder GetOrCreateFolder(string folderName)

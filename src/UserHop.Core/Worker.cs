@@ -1,11 +1,13 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Security.Principal;
 using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
 
-// Runs elevated, started by the caller's scheduled task. It acts as the caller, on the caller's own
-// stored passwords; the request only names the target.
+// Runs elevated, started by the caller's scheduled task: as the caller (the default for admins) or as
+// SYSTEM (standard accounts, or admins who chose it). It acts on the caller's own stored passwords;
+// the request only names the target.
 internal static class Worker
 {
     private const int MaxPasswordAttempts = 3;
@@ -17,7 +19,7 @@ internal static class Worker
         SetUp,
     }
 
-    public static void Run(WorkerRequest request)
+    public static int Run(WorkerRequest request)
     {
         var timer = new StageTimer();
         using (var process = Process.GetCurrentProcess())
@@ -25,51 +27,90 @@ internal static class Worker
             timer.Add("worker start", DateTime.Now - process.StartTime);
         }
 
-        if (!Account.IsCurrentProcessElevated)
+        bool runningAsSystem;
+        using (var identity = WindowsIdentity.GetCurrent())
         {
-            throw new UserHopException("This part of UserHop is started by its scheduled task and needs that task's admin rights.");
+            runningAsSystem = identity.User == WellKnownSids.LocalSystem;
         }
 
-        _ = HopConfig.LoadInstalled();
-        var caller = Account.Current;
-        var target = Account.FromSid(request.Target);
-        var denial = Authorization.Check(caller.Sid, target.Sid, Sessions.CurrentSessionId, Sessions.ConsoleSessionId);
-        if (denial != HopDenial.None)
+        var config = HopConfig.Load();
+        IWorkerUi ui = runningAsSystem && config is not null ? new SessionHelperUi(config.WorkerPath) : InSessionUi.Instance;
+        try
         {
-            var message = Authorization.Describe(denial, target);
-            AuditLog.Warning(AuditEvent.RequestDenied, $"Denied a request from {caller.QualifiedName} for {target.QualifiedName}: {message}");
-            throw new UserHopException(message);
-        }
+            if (config is null)
+            {
+                throw new UserHopException("UserHop isn't installed on this computer.");
+            }
 
-        timer.Mark("checks");
-        switch (request.Operation)
-        {
-            case WorkerOperation.Hop:
-                Hop(caller, target, timer);
-                break;
+            if (!Account.IsCurrentProcessElevated)
+            {
+                throw new UserHopException("This part of UserHop is started by its scheduled task and needs that task's admin rights.");
+            }
 
-            case WorkerOperation.SetPassword:
-                using (var password = PromptAndStore(caller, target, PasswordReason.SetUp))
-                {
-                    if (password is not null)
+            // A SYSTEM task names its caller; a task running as the caller must not.
+            if (runningAsSystem != request.Caller is not null)
+            {
+                throw new UserHopException("This request doesn't match how the UserHop task runs.");
+            }
+
+            var caller = runningAsSystem ? Account.FromSid(request.Caller!) : Account.Current;
+            var target = Account.FromSid(request.Target);
+            var callerSession = runningAsSystem
+                ? Sessions.FindSessionOf(caller) is { } session ? (uint)session : uint.MaxValue
+                : Sessions.CurrentSessionId;
+            var denial = Authorization.Check(caller.Sid, target.Sid, callerSession, Sessions.ConsoleSessionId);
+            if (denial != HopDenial.None)
+            {
+                var message = Authorization.Describe(denial, target);
+                AuditLog.Warning(AuditEvent.RequestDenied, $"Denied a request from {caller.QualifiedName} for {target.QualifiedName}: {message}");
+                throw new UserHopException(message);
+            }
+
+            timer.Mark("checks");
+            switch (request.Operation)
+            {
+                case WorkerOperation.Hop:
+                    Hop(ui, caller, target, timer);
+                    break;
+
+                case WorkerOperation.SetPassword:
+                    using (var password = PromptAndStore(ui, caller, target, PasswordReason.SetUp))
                     {
-                        Dialogs.Information("Password saved", $"You can now switch to {target} without entering a password.");
+                        if (password is not null)
+                        {
+                            ui.Information("Password saved", $"You can now switch to {target} without entering a password.");
+                        }
                     }
-                }
 
-                break;
+                    break;
 
-            case WorkerOperation.Forget:
-                if (SecretStore.Delete(caller.Sid, target.Sid))
-                {
-                    AuditLog.Information(AuditEvent.PasswordDeleted, $"{caller.QualifiedName} deleted the stored password of {target.QualifiedName}.");
-                }
+                case WorkerOperation.Forget:
+                    if (SecretStore.Delete(caller.Sid, target.Sid))
+                    {
+                        AuditLog.Information(AuditEvent.PasswordDeleted, $"{caller.QualifiedName} deleted the stored password of {target.QualifiedName}.");
+                    }
 
-                break;
+                    break;
+            }
+
+            return 0;
+        }
+        catch (UserHopException e)
+        {
+            ShowError(ui, e.Message);
+            return 1;
+        }
+#pragma warning disable CA1031 // Last-resort handler: the worker has no console, and as SYSTEM no visible desktop.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            AuditLog.Error(AuditEvent.HopFailed, $"UserHop failed unexpectedly: {e}");
+            ShowError(ui, e.ToString());
+            return 1;
         }
     }
 
-    private static void Hop(Account caller, Account target, StageTimer timer)
+    private static void Hop(IWorkerUi ui, Account caller, Account target, StageTimer timer)
     {
         var targetSession = Sessions.FindSessionOf(target);
         timer.Mark("find session");
@@ -78,11 +119,11 @@ internal static class Worker
             AuditLog.Information(
                 AuditEvent.HoppedToSignInScreen,
                 $"{caller.QualifiedName} went to the sign-in screen because {target.QualifiedName} isn't signed in.");
-            Sessions.DisconnectCurrent();
+            Sessions.DisconnectConsole();
             return;
         }
 
-        var password = SecretStore.Read(caller.Sid, target.Sid) ?? PromptAndStore(caller, target, PasswordReason.Missing);
+        var password = ReadStored(caller, target) ?? PromptAndStore(ui, caller, target, PasswordReason.Missing);
         timer.Mark("password");
         try
         {
@@ -96,7 +137,7 @@ internal static class Worker
             {
                 AuditLog.Warning(AuditEvent.PasswordRejected, $"Windows rejected the stored password of {target.QualifiedName}.");
                 password.Dispose();
-                password = PromptAndStore(caller, target, PasswordReason.Rejected);
+                password = PromptAndStore(ui, caller, target, PasswordReason.Rejected);
                 if (password is null)
                 {
                     return;
@@ -121,9 +162,22 @@ internal static class Worker
         }
     }
 
+    // UserHop never switches with an empty password, so an empty stored value counts as missing.
+    private static SecretBuffer? ReadStored(Account caller, Account target)
+    {
+        var password = SecretStore.Read(caller.Sid, target.Sid);
+        if (password is { Length: 0 })
+        {
+            password.Dispose();
+            return null;
+        }
+
+        return password;
+    }
+
     // Asks for the target's password until Windows accepts it, then stores it for the caller.
     // Attempts are capped so a stuck prompt can't push the account into lockout.
-    private static SecretBuffer? PromptAndStore(Account caller, Account target, PasswordReason reason)
+    private static SecretBuffer? PromptAndStore(IWorkerUi ui, Account caller, Account target, PasswordReason reason)
     {
         var message = reason switch
         {
@@ -134,13 +188,13 @@ internal static class Worker
         var previousError = 0;
         for (var attempt = 0; attempt < MaxPasswordAttempts; attempt++)
         {
-            var password = PasswordPrompt.Show(message, target, previousError);
+            var password = ui.PromptPassword(message, target, previousError);
             if (password is null)
             {
                 return null;
             }
 
-            previousError = Credentials.Validate(target, password);
+            previousError = password.Length == 0 ? ErrorLogonFailure : Credentials.Validate(target, password);
             if (previousError == 0)
             {
                 SecretStore.Write(caller.Sid, target.Sid, password);
@@ -158,5 +212,18 @@ internal static class Worker
         }
 
         throw new UserHopException($"The password of {target} was rejected {MaxPasswordAttempts} times. Try again later.");
+    }
+
+    private static void ShowError(IWorkerUi ui, string message)
+    {
+        try
+        {
+            ui.Error("UserHop couldn't switch users", message);
+        }
+#pragma warning disable CA1031 // Nobody is signed in on screen to show the error to; the event log has it.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
     }
 }

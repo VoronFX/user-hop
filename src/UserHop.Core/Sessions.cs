@@ -44,9 +44,11 @@ internal static class Sessions
     public static unsafe int ConnectToConsole(int sessionId, SecretBuffer password) =>
         WTSConnectSession((uint)sessionId, ConsoleSessionId, password.Pointer, wait: true) ? 0 : Marshal.GetLastPInvokeError();
 
-    public static void DisconnectCurrent()
+    // Disconnects the session on screen, which shows the sign-in screen. Explicit, because a worker
+    // running as SYSTEM is in session 0, not the caller's session.
+    public static void DisconnectConsole()
     {
-        if (!WTSDisconnectSession(WtsCurrentServerHandle, WtsCurrentSession, wait: true))
+        if (!WTSDisconnectSession(WtsCurrentServerHandle, (int)ConsoleSessionId, wait: true))
         {
             throw new Win32Exception();
         }

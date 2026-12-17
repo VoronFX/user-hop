@@ -12,6 +12,9 @@ internal static class Dialogs
 
     public static void Information(string instruction, string content) => Show(instruction, content, TdInformationIcon);
 
+    public static bool Confirm(string instruction, string content) =>
+        TaskDialog(0, 0, Title, instruction, content, TdcbfYesButton | TdcbfNoButton, TdWarningIcon, out var button) == 0 && button == IdYes;
+
     private static void Show(string instruction, string content, nint icon) =>
         _ = TaskDialog(0, 0, Title, instruction, content, TdcbfOkButton, icon, out _);
 }
