@@ -171,5 +171,6 @@ In task mode, the per-user encryption means another admin who reads the key stil
 2. **Setup experience:** `setup`, shortcuts with account-picture icons, the password-changed flow, `status` / `doctor`.
 3. **Release:** GitHub Actions, zipped builds, README with install steps and the security model, then make the repo public.
 4. **Service mode:** spikes S5–S7, the service, pipe protocol, service-mode secret store, and mode switching in `install`.
-5. **Extras:** hooks, hotkeys, jump list, toggle shortcut.
+5. **Extras:** commands to manage hooks, hotkeys, jump list, toggle shortcut.
 6. **Optional GUI** setup window.
+   - Hook extension point in the launcher: pre-hop and post-hop commands read from `HKCU`, run unelevated. No setup commands for hooks yet.
