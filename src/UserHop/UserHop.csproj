@@ -3,6 +3,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>UserHop.ico</ApplicationIcon>
     <PublishAot>true</PublishAot>
   </PropertyGroup>
 

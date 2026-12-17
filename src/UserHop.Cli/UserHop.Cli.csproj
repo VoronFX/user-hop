@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <!-- Published as userhop.com next to UserHop.exe; see build/publish.ps1. -->
     <AssemblyName>userhop</AssemblyName>
+    <ApplicationIcon>..\UserHop\UserHop.ico</ApplicationIcon>
     <PublishAot>true</PublishAot>
   </PropertyGroup>
 
