@@ -102,7 +102,6 @@ internal partial interface IRegisteredTask : IDispatchSlots
     string GetXml();
 }
 
-// The 64-bit VARIANT layout; UserHop ships only for x64 and ARM64.
 [GeneratedComInterface]
 [Guid("86627eb4-42a7-41e4-a4d9-ac33a72f2d52")]
 internal partial interface IRegisteredTaskCollection : IDispatchSlots
@@ -112,6 +111,7 @@ internal partial interface IRegisteredTaskCollection : IDispatchSlots
     IRegisteredTask GetItem(Variant index);
 }
 
+// The 64-bit VARIANT layout; UserHop ships only for x64 and ARM64.
 [StructLayout(LayoutKind.Explicit, Size = 24)]
 internal struct Variant
 {

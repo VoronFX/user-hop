@@ -3,8 +3,8 @@ using System.Security.Principal;
 
 namespace UserHop;
 
-// Strict SID parsing for values that arrive from a less trusted side (a task argument or the
-// service pipe). Accepts only the canonical form, so no two strings name the same account.
+// Strict SID parsing for values that arrive from a less trusted side, such as a task argument.
+// Accepts only the canonical form, so no two strings name the same account.
 internal static class SidText
 {
     private static readonly SearchValues<char> s_sidCharacters = SearchValues.Create("0123456789-");

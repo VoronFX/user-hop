@@ -20,7 +20,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
   | **As the caller** | Admins, the default (`--as-me`) | Interactive token, highest privileges, in the caller's session | `worker <op>:<target SID>` |
   | **As SYSTEM** | Standard accounts always; admins with `--system` | Session 0. An admin approves it once; for another account, after a dialog naming that account. | `worker <caller SID> <op>:<target SID>`; the caller is fixed when the task is created, since a SYSTEM process can't tell who started it |
 
-- **The worker** accepts only those exact argument formats, and the form must match its identity: a SYSTEM worker requires the caller argument, a worker running as the caller rejects it. It checks that the caller's session is the one on screen and that the target isn't the caller, then hops, stores a password or forgets one.
+- **The worker** accepts only those exact argument formats, and the form must match its identity: a SYSTEM worker requires the caller argument, a worker running as the caller rejects it. It checks that the caller's session is active (on this PC's screen or over Remote Desktop) and that the target isn't the caller, then hops, stores a password or forgets one.
 - **A SYSTEM worker can't show windows** (session 0 has no visible desktop). It starts `UserHop.exe ui` in the caller's session as the caller, writes one request to its standard input and reads the answer from its standard output: a password, or nothing for messages. The pipes are anonymous; nothing listens.
 - **Changing a caller's task kind clears their saved passwords:** the new identity can't decrypt the old ones.
 
@@ -61,7 +61,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 
 - **Binaries** in `%ProgramFiles%`, writable only by admins. Each process calls `SetDefaultDllDirectories(System32)`, and P/Invokes load only from System32.
 - **Task access:** only the caller (plus Administrators and SYSTEM) can see and run their task.
-- **Worker input:** one strictly parsed argument; canonical SIDs only.
+- **Worker input:** strictly parsed arguments: the request, and for SYSTEM tasks the caller's SID fixed when the task was created; canonical SIDs only.
 - **Passwords:** only passwords that `LogonUser` accepts are stored. At most three attempts per prompt, so a stuck prompt can't lock the account out. Passwords never appear on a command line or in logs, and buffers are wiped after use.
 - **What a malicious program running as the user can do:** trigger a hop or a password prompt (a nuisance). It can't read saved passwords.
 

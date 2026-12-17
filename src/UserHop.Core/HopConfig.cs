@@ -2,8 +2,7 @@ using Microsoft.Win32;
 
 namespace UserHop;
 
-// Machine-wide settings, written by install (admins) and readable by all users. There's no list of
-// users: a hop exists when its caller has stored the target's password.
+// Machine-wide settings, written by install (admins) and readable by all users.
 internal sealed record HopConfig(string InstallDirectory)
 {
     public const string KeyPath = @"SOFTWARE\UserHop";
