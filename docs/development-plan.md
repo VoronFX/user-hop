@@ -71,7 +71,7 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
 
 ## 6. Distribution
 
-- GitHub Actions: CI builds, checks formatting and runs the tests on each push to `main` and each pull request. A `v*` tag matching `<Version>` creates a draft release with NativeAOT `win-x64` and `win-arm64` zips, `SHA256SUMS.txt` and a build provenance attestation for each zip (`gh attestation verify`); ARM64 is cross-compiled on the x64 runner. Actions are pinned to commit SHAs.
+- GitHub Actions: CI builds, checks formatting and runs the tests on each push to `main` and each pull request. A `v*` tag matching `<Version>` creates a draft release with NativeAOT `win-x64` and `win-arm64` zips, `SHA256SUMS.txt` and a build provenance attestation for each zip (`gh attestation verify`); ARM64 is cross-compiled on the x64 runner. Actions are pinned to commit SHAs; building and testing run with a read-only token, and only the final job, which runs no build code, can write, sign and publish.
 - First run: unzip and open `UserHop.exe`, which offers to install (or run `userhop install` as admin). Each account that hops then opens UserHop from Start, or runs `userhop add <user>`.
 - Building from source: `build/publish.ps1` (needs the VS C++ build tools for NativeAOT).
 - Updates: opening a newer `UserHop.exe` offers Update, keeping hops, shortcuts and passwords; older copies are refused. Files in use are renamed aside and deleted at the next restart. The version is recorded in the Settings > Apps entry, which also uninstalls.
