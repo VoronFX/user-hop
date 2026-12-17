@@ -70,7 +70,7 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
 
 ## 6. Distribution
 
-- GitHub Actions builds NativeAOT `win-x64` and `win-arm64` zips with SHA-256 checksums on each tag.
+- GitHub Actions: CI builds, checks formatting and runs the tests on each push to `main` and each pull request. A `v*` tag matching `<Version>` creates a draft release with NativeAOT `win-x64` and `win-arm64` zips and `SHA256SUMS.txt`; ARM64 is cross-compiled on the x64 runner.
 - First run: unzip and open `UserHop.exe`, which offers to install (or run `userhop install` as admin). Each account that hops then opens UserHop from Start, or runs `userhop add <user>`.
 - Building from source: `build/publish.ps1` (needs the VS C++ build tools for NativeAOT).
 - Updates: opening a newer `UserHop.exe` offers Update, keeping hops, shortcuts and passwords; older copies are refused. Files in use are renamed aside and deleted at the next restart. The version is recorded in the Settings > Apps entry, which also uninstalls.
@@ -116,5 +116,5 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
    - Installed, it opens from a "UserHop" shortcut that install puts in every account's Start. It lists the account's hops to switch with one click, and adds, changes and removes hops, and uninstalls. Clicking "UserHop" always opens it, so a one-hop account isn't switched away by surprise; "Switch to" shortcuts, hotkeys and the jump list switch directly.
    - Hotkeys stay in the shortcut's Properties: task dialogs have no text box.
    - Considered: WinUI 3 or .NET WPF need a runtime Windows doesn't ship; .NET Framework 4.8 WPF ships with Windows but looks dated.
-7. **Release prep:** README, license, GitHub Actions workflows, security review, remaining manual tests. Done: version number (0.1.0, in `Directory.Build.props`), the Settings > Apps entry, updates that replace files in use.
-8. **Publish:** commit email and license decisions, public repo, first release, install on the second PC.
+7. **Release prep:** security review, remaining manual tests. Done: version number (0.1.0, in `Directory.Build.props`), the Settings > Apps entry, updates that replace files in use, README, MIT license, GitHub Actions workflows. Stays on .NET 11; the commit email stays as is.
+8. **Publish:** public repo, first release, install on the second PC.

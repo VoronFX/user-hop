@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Has the ARM64 C++ build tools, so NativeAOT cross-compiles win-arm64 here.
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Check the tag matches the version
+        run: |
+          $version = dotnet msbuild src/UserHop/UserHop.csproj -getProperty:Version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME doesn't match version $version in Directory.Build.props" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - run: dotnet test -c Release
+      - name: Publish
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          foreach ($runtime in 'win-x64', 'win-arm64') {
+            ./build/publish.ps1 -Runtime $runtime
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Compress-Archive artifacts/$runtime/UserHop dist/UserHop-$env:VERSION-$runtime.zip
+          }
+          Get-ChildItem dist/*.zip | ForEach-Object { "$((Get-FileHash $_).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content dist/SHA256SUMS.txt
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist).FullName --draft --generate-notes --title "UserHop $env:VERSION"
