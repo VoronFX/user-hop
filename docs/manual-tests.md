@@ -35,11 +35,11 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 
 ## Refusals
 
-17. In an elevated terminal, `userhop add B`, `userhop remove B` and `userhop hotkey B none` refuse and ask for a terminal without administrator rights.
+17. In an elevated terminal, `userhop add B`, `userhop remove B` and `userhop hotkey B none` refuse and ask to run without administrator rights. An account with UAC off can still add hops.
 18. `userhop to A` as A: "You're already signed in as A."
 19. Run A's task with an argument in the wrong format, through the Task Scheduler API: an "unexpected arguments" dialog appears and nothing else happens. Run C's SYSTEM task the same way: no dialog (session 0 has none), and event 1005 records it.
 20. Disconnect C's session (switch to A), then as A run C's task from an elevated terminal: `schtasks /run /tn "\UserHop\<C's SID>"`. No dialog appears on A's screen; events 1005 and 1002 record the refusal.
-21. As A, with the password prompt of a hop open, click the same shortcut again: no second prompt opens (the task ignores a start while it runs).
+21. As A, with the password prompt of a hop open, click the same shortcut again: no second prompt opens (the task ignores a start while it runs). With "Password saved" or an error dialog open instead, the shortcut switches, and `schtasks /query /tn "\UserHop\<A's SID>"` shows Ready.
 22. From a Remote Desktop session of A, a hop to B moves B's session into the Remote Desktop window, and the PC's screen stays locked. With B signed out, it says to connect as B with Remote Desktop.
 23. Remote Desktop rights: with an account D outside Remote Desktop Users, signed in at the PC, note whether a hop to D over Remote Desktop is refused by Windows. Do it from A (task as A) and from C (SYSTEM task): as SYSTEM, Windows may skip that check.
 

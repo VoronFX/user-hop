@@ -61,7 +61,7 @@ userhop hook <prehop | posthop> <command | none> [--to <user>]
                                     Set or remove a command run before or after switching.
 ```
 
-Run `add`, `remove` and `hotkey` in a terminal without administrator rights: elevated, UserHop doesn't change files in your own folders, because other programs could redirect them. `userhop help` explains each option. `UserHop.exe to <user>` switches without a console window, for your own shortcuts and scripts.
+Run `add`, `remove` and `hotkey` in a terminal without administrator rights: run as administrator, UserHop doesn't change files in your own folders, because other programs could redirect them. Accounts that always run as administrator, with UAC off, aren't affected. `userhop help` explains each option. `UserHop.exe to <user>` switches without a console window, for your own shortcuts and scripts.
 
 ## How it works
 
@@ -80,7 +80,7 @@ A hop starts your task, which connects the other account's session to your scree
 
 ## Uninstall
 
-Settings > Apps > UserHop > **Uninstall**, or **Uninstall UserHop…** in the UserHop window, or `userhop uninstall` as administrator. This removes every account's tasks and saved passwords. Uninstalling from Settings or the window also removes your own hop shortcuts; other accounts, and `userhop uninstall`, leave them in Start > UserHop to delete by hand.
+Settings > Apps > UserHop > **Uninstall**, or **Uninstall UserHop…** in the UserHop window, or `userhop uninstall` as administrator. This removes every account's tasks and saved passwords. Uninstalling from Settings or the window also removes your own hop shortcuts; other accounts, and `userhop uninstall`, leave them in Start > UserHop to delete by hand. Unpin UserHop from the taskbar too; its jump list keeps your hops until then.
 
 ## Build from source
 

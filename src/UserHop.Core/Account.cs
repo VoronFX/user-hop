@@ -28,6 +28,17 @@ internal sealed record Account(SecurityIdentifier Sid, string Domain, string Nam
         }
     }
 
+    // Elevated through a UAC prompt, so the same account also runs unelevated programs, which mustn't
+    // be able to steer this process. False for an account that always runs elevated (UAC off).
+    public static bool IsCurrentProcessUacElevated
+    {
+        get
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return GetTokenInformation(identity.Token, TokenElevationType, out var type, sizeof(int), out _) && type == TokenElevationTypeFull;
+        }
+    }
+
     public static bool IsCurrentProcessSystem
     {
         get

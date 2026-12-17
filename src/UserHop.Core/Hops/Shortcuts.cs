@@ -31,6 +31,7 @@ internal static class Shortcuts
     // compete for the same keys.
     public static CreatedShortcut Create(Account target, HopConfig config, bool onDesktop, Hotkey? hotkey)
     {
+        RequireUnelevated();
         var fileName = $"{FileNamePrefix}{target.Name}{FileNameExtension}";
         var previous = RecordedFileName(target.Sid);
         onDesktop |= previous is not null && File.Exists(Path.Combine(DesktopFolder, previous));
@@ -55,10 +56,22 @@ internal static class Shortcuts
     // Returns true if any shortcut to the target was deleted.
     public static bool Remove(SecurityIdentifier target)
     {
+        RequireUnelevated();
         var removed = RecordedFileName(target) is { } fileName && DeleteCopies(fileName);
         DeleteFile(IconPath(target));
         DeleteEmptyFolders();
         return removed;
+    }
+
+    // Elevated through UAC, UserHop doesn't create or delete files in the user's own folders: the user's
+    // unelevated programs can turn those folders into links, and an elevated write or delete would
+    // follow them.
+    public static void RequireUnelevated()
+    {
+        if (Account.IsCurrentProcessUacElevated)
+        {
+            throw new UserHopException("UserHop is running as administrator, so it doesn't change files in your own folders: other programs could redirect them. Run it without administrator rights.");
+        }
     }
 
     public static bool Exists(SecurityIdentifier target) =>
@@ -119,6 +132,7 @@ internal static class Shortcuts
     // The current account's hop shortcuts and icons.
     public static void RemoveAll()
     {
+        RequireUnelevated();
         foreach (var target in HopRecords.List())
         {
             _ = Remove(target);

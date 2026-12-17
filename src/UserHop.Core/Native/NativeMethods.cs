@@ -96,6 +96,14 @@ internal static unsafe partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool CryptUnprotectData(DataBlob* dataIn, nint description, DataBlob* entropy, nint reserved, nint prompt, int flags, DataBlob* dataOut);
 
+    // Tokens
+    public const int TokenElevationType = 18;
+    public const int TokenElevationTypeFull = 2;
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetTokenInformation(nint token, int informationClass, out int information, int length, out int returnLength);
+
     // Local groups
     [LibraryImport("netapi32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int NetLocalGroupGetMembers(string? serverName, string groupName, int level, out nint buffer, int preferredMaxLength, out int entriesRead, out int totalEntries, nint resumeHandle);
