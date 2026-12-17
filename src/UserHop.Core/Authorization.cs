@@ -19,9 +19,10 @@ internal static class Authorization
         : callerSessionIsActive ? HopDenial.None
         : HopDenial.NotOnADesktop;
 
-    public static string Describe(HopDenial denial, Account target) => denial switch
+    // current: the account signed in where the request came from.
+    public static string Describe(HopDenial denial, Account current) => denial switch
     {
-        HopDenial.TargetIsCaller => $"You're already signed in as {target}.",
+        HopDenial.TargetIsCaller => $"You're already signed in as {current}.",
         HopDenial.NotOnADesktop => "UserHop switches from a desktop: on this PC's screen, or over Remote Desktop.",
         _ => throw new ArgumentOutOfRangeException(nameof(denial)),
     };

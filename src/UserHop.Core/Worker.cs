@@ -54,7 +54,15 @@ internal static class Worker
             }
 
             var caller = runningAsSystem ? Account.FromSid(request.Caller!) : Account.Current;
-            var target = Account.FromSid(request.Target);
+
+            // Forgetting works for a deleted account too, so its hop can be removed.
+            var target = Account.TryFromSid(request.Target);
+            if (target is null && request.Operation != WorkerOperation.Forget)
+            {
+                throw new UserHopException($"No account has the SID {request.Target}.");
+            }
+
+            var targetName = target?.QualifiedName ?? request.Target.Value;
             var callerSession = runningAsSystem
                 ? Sessions.FindSessionOf(caller) is { } session ? (uint)session : uint.MaxValue
                 : Sessions.CurrentSessionId;
@@ -64,11 +72,11 @@ internal static class Worker
                 helperUi.SessionId = callerSession;
             }
 
-            var denial = Authorization.Check(caller.Sid, target.Sid, callerSessionIsActive);
+            var denial = Authorization.Check(caller.Sid, request.Target, callerSessionIsActive);
             if (denial != HopDenial.None)
             {
-                var message = Authorization.Describe(denial, target);
-                AuditLog.Warning(AuditEvent.RequestDenied, $"Denied a request from {caller.QualifiedName} for {target.QualifiedName}: {message}");
+                var message = Authorization.Describe(denial, caller);
+                AuditLog.Warning(AuditEvent.RequestDenied, $"Denied a request from {caller.QualifiedName} for {targetName}: {message}");
                 throw new UserHopException(message);
             }
 
@@ -76,11 +84,11 @@ internal static class Worker
             switch (request.Operation)
             {
                 case WorkerOperation.Hop:
-                    Hop(ui, caller, target, callerSession, runningAsSystem, timer);
+                    Hop(ui, caller, target!, callerSession, runningAsSystem, timer);
                     break;
 
                 case WorkerOperation.SetPassword:
-                    using (var password = PromptAndStore(ui, caller, target, PasswordReason.SetUp))
+                    using (var password = PromptAndStore(ui, caller, target!, PasswordReason.SetUp))
                     {
                         if (password is not null)
                         {
@@ -91,9 +99,9 @@ internal static class Worker
                     break;
 
                 case WorkerOperation.Forget:
-                    if (SecretStore.Delete(caller.Sid, target.Sid))
+                    if (SecretStore.Delete(caller.Sid, request.Target))
                     {
-                        AuditLog.Information(AuditEvent.PasswordDeleted, $"{caller.QualifiedName} deleted the saved password of {target.QualifiedName}.");
+                        AuditLog.Information(AuditEvent.PasswordDeleted, $"{caller.QualifiedName} deleted the saved password of {targetName}.");
                     }
 
                     break;

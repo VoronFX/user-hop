@@ -30,6 +30,9 @@ internal static class HopRecords
     public static IReadOnlyList<Account> ListAccounts() =>
         [.. List().Select(Account.TryFromSid).OfType<Account>().OrderBy(account => account.Name, StringComparer.OrdinalIgnoreCase)];
 
+    // Hops to accounts deleted since; they can only be removed.
+    public static IReadOnlyList<SecurityIdentifier> ListDeleted() => [.. List().Where(target => Account.TryFromSid(target) is null)];
+
     public static void Add(SecurityIdentifier target) => Registry.CurrentUser.CreateSubKey(HopPath(target)).Dispose();
 
     public static void Remove(SecurityIdentifier target) =>

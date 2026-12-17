@@ -27,10 +27,11 @@ internal static class OneTimeHop
     public static OneTimeResult RunElevated(Account target)
     {
         // Checked again elevated; here it spares the administrator prompt for a request that would fail.
-        var denial = Authorization.Check(Account.Current.Sid, target.Sid, Sessions.IsActive(Sessions.CurrentSessionId));
+        var caller = Account.Current;
+        var denial = Authorization.Check(caller.Sid, target.Sid, Sessions.IsActive(Sessions.CurrentSessionId));
         if (denial != HopDenial.None)
         {
-            throw new UserHopException(Authorization.Describe(denial, target));
+            throw new UserHopException(Authorization.Describe(denial, caller));
         }
 
         var worker = Path.Combine(AppContext.BaseDirectory, "UserHop.exe");

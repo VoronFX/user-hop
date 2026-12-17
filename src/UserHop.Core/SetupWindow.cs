@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Principal;
 using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
@@ -77,11 +78,11 @@ internal static class SetupWindow
         var hops = HopRecords.ListAccounts();
         var buttons = hops.Select(target => new WizardButton($"Switch to {target.Name}\n{Describe(target)}", choice =>
         {
-            _ = Launcher.Request(WorkerOperation.Hop, target.Sid.Value);
+            _ = Launcher.Request(WorkerOperation.Hop, target.Sid);
             return null;
         })).ToList();
         buttons.Add(new("Add a hop\nEnter another account's password once; switching there won't ask again", _ => ChooseTarget(config)));
-        if (hops.Count > 0)
+        if (HopRecords.List().Count > 0)
         {
             buttons.Add(new("Change or remove a hop", _ => ChooseHop(config)));
         }
@@ -161,7 +162,12 @@ internal static class SetupWindow
     {
         Instruction = "Which hop?",
         CommandLinks = true,
-        Buttons = [.. HopRecords.ListAccounts().Select(target => new WizardButton($"{target.Name}\n{Describe(target)}", _ => Change(config, target)))],
+        Buttons =
+        [
+            .. HopRecords.ListAccounts().Select(target => new WizardButton($"{target.Name}\n{Describe(target)}", _ => Change(config, target))),
+            .. HopRecords.ListDeleted().Select(target => new WizardButton(
+                $"Deleted account\n{target}", _ => ConfirmRemove(config, target, "the deleted account", back: () => ChooseHop(config)))),
+        ],
         Back = () => Home(config),
     };
 
@@ -180,7 +186,7 @@ internal static class SetupWindow
             }));
         }
 
-        buttons.Add(new("Remove this hop\nDeletes its shortcuts and saved password", _ => ConfirmRemove(config, target)));
+        buttons.Add(new("Remove this hop\nDeletes its shortcuts and saved password", _ => ConfirmRemove(config, target.Sid, target.Name, back: () => Change(config, target))));
         return new WizardPage
         {
             Instruction = $"Your hop to {target.Name}",
@@ -193,20 +199,20 @@ internal static class SetupWindow
         };
     }
 
-    private static WizardPage ConfirmRemove(HopConfig config, Account target) => new()
+    private static WizardPage ConfirmRemove(HopConfig config, SecurityIdentifier target, string name, Func<WizardPage> back) => new()
     {
         Icon = TdWarningIcon,
-        Instruction = $"Remove the hop to {target.Name}?",
+        Instruction = $"Remove the hop to {name}?",
         Content = "Deletes its shortcuts and its saved password. You can add it again later.",
         Buttons =
         [
             new("Remove", _ =>
             {
-                Hops.Remove(target.Sid.Value, TextWriter.Null);
+                Hops.Remove(target.Value, TextWriter.Null);
                 return Home(config);
             }),
         ],
-        Back = () => Change(config, target),
+        Back = back,
     };
 
     private static WizardPage ConfirmUninstall(HopConfig config, Func<WizardPage>? back) => new()
@@ -231,7 +237,7 @@ internal static class SetupWindow
 
     private static WizardPage? RequestPassword(Account target)
     {
-        _ = Launcher.Request(WorkerOperation.SetPassword, target.Sid.Value);
+        _ = Launcher.Request(WorkerOperation.SetPassword, target.Sid);
         return null;
     }
 

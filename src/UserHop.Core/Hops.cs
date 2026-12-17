@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 
 namespace UserHop;
 
@@ -13,7 +14,7 @@ internal static class Hops
         output.WriteLine($"Created 'Switch to {target.Name}' {icon} in Start > UserHop. To pin it, right-click it and choose Pin to taskbar.");
         DescribeHotkey(target, output);
 
-        _ = Launcher.Request(WorkerOperation.SetPassword, target.Sid.Value);
+        _ = Launcher.Request(WorkerOperation.SetPassword, target.Sid);
         output.WriteLine($"Enter {target.Name}'s password in the prompt that opens. If you cancel, the first switch asks again.");
     }
 
@@ -24,7 +25,7 @@ internal static class Hops
         var caller = Account.Current;
         if (caller.Sid == target.Sid)
         {
-            throw new UserHopException(Authorization.Describe(HopDenial.TargetIsCaller, target));
+            throw new UserHopException(Authorization.Describe(HopDenial.TargetIsCaller, caller));
         }
 
         if (hotkey is { } keys)
@@ -44,19 +45,29 @@ internal static class Hops
     {
         var config = HopConfig.LoadInstalled();
         var caller = Account.Current;
-        var target = Account.Resolve(targetNameOrSid);
+        SecurityIdentifier target;
+        string name;
+        if (SidText.TryParse(targetNameOrSid, out var sid) && HopRecords.ListDeleted().Contains(sid))
+        {
+            (target, name) = (sid, "the deleted account");
+        }
+        else
+        {
+            var account = Account.Resolve(targetNameOrSid);
+            (target, name) = (account.Sid, account.Name);
+        }
 
-        var removedShortcut = Shortcuts.Remove(target.Sid);
-        HopRecords.Remove(target.Sid);
+        var removedShortcut = Shortcuts.Remove(target);
+        HopRecords.Remove(target);
         UpdateJumpList(config, output);
         if (HopTask.GetKind(caller) is not null)
         {
-            _ = Launcher.Request(WorkerOperation.Forget, target.Sid.Value);
+            _ = Launcher.Request(WorkerOperation.Forget, target);
         }
 
         output.WriteLine(removedShortcut
-            ? $"Removed the hop to {target.Name}: its shortcut and saved password."
-            : $"Removed the saved password of {target.Name}, if there was one. There was no shortcut to delete.");
+            ? $"Removed the hop to {name}: its shortcut and saved password."
+            : $"Removed the saved password of {name}, if there was one. There was no shortcut to delete.");
     }
 
     // A null hotkey removes it.

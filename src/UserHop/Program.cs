@@ -76,7 +76,7 @@ internal static class Program
                 var target = Account.Resolve(toTarget);
                 if (Hops.IsSetUp(target))
                 {
-                    _ = Launcher.Request(WorkerOperation.Hop, target.Sid.Value);
+                    _ = Launcher.Request(WorkerOperation.Hop, target.Sid);
                     return 0;
                 }
 
@@ -87,7 +87,7 @@ internal static class Program
 
             if (args is ["hop", var hopTarget])
             {
-                _ = Launcher.Request(WorkerOperation.Hop, hopTarget);
+                _ = Launcher.Request(WorkerOperation.Hop, Account.Resolve(hopTarget).Sid);
                 return 0;
             }
 

@@ -34,7 +34,7 @@ internal static class Program
                     Hops.SetHotkey(command.User!, command.Hotkey, Console.Out);
                     break;
                 case CliVerb.Password:
-                    _ = Launcher.Request(WorkerOperation.SetPassword, command.User!);
+                    _ = Launcher.Request(WorkerOperation.SetPassword, Account.Resolve(command.User!).Sid);
                     Console.WriteLine("A password prompt opens on this screen.");
                     break;
                 default:
@@ -58,7 +58,7 @@ internal static class Program
         var target = Account.Resolve(command.User!);
         if (command.Password is null && Hops.IsSetUp(target))
         {
-            var launcher = Launcher.Request(WorkerOperation.Hop, command.User!);
+            var launcher = Launcher.Request(WorkerOperation.Hop, target.Sid);
             if (command.Timing)
             {
                 Console.WriteLine($"Launcher: {launcher}. Task start requested at {DateTime.Now:HH:mm:ss.fff}.");
