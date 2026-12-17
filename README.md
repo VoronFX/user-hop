@@ -48,17 +48,17 @@ To switch both ways, set up a hop from each account.
 
 ```
 userhop install [--add-to-path]     Install UserHop on this PC (run as administrator).
-userhop uninstall                   Remove UserHop, its tasks and saved passwords (run as administrator)
+userhop uninstall                   Remove UserHop, its tasks and saved passwords (run as administrator).
 userhop add <user> [--desktop] [--hotkey <keys>] [--system | --as-me]
                                     Set up a hop to <user>: creates the shortcut and asks for their password.
-userhop remove <user>               Delete the shortcut and saved password for <user>
-userhop status                      Check the installation (as administrator, also your saved passwords)
+userhop remove <user>               Delete the shortcut and saved password for <user>.
+userhop status                      Check the installation (as administrator, also your saved passwords).
 userhop to <user> [--timing] [--password <password>]
-                                    Switch to <user>
-userhop password <user>             Update the saved password of <user>
-userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>
+                                    Switch to <user>.
+userhop password <user>             Update the saved password of <user>.
+userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>.
 userhop hook <prehop | posthop> <command | none> [--to <user>]
-                                    Set or remove a command run before or after switching
+                                    Set or remove a command run before or after switching.
 ```
 
 `userhop help` explains each option. `UserHop.exe to <user>` switches without a console window, for your own shortcuts and scripts.
