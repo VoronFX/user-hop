@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
@@ -40,35 +39,12 @@ internal static class OneTimeHop
             throw new UserHopException($"UserHop.exe is missing from {AppContext.BaseDirectory}; it does the switch.");
         }
 
-        Process process;
-        try
+        return Elevation.Run(worker, $"{Verb} {target.Sid.Value}") switch
         {
-            process = Process.Start(new ProcessStartInfo(worker)
-            {
-                Arguments = $"{Verb} {target.Sid.Value}",
-                UseShellExecute = true,
-                Verb = "runas",
-            })!;
-        }
-        catch (Win32Exception e) when (e.NativeErrorCode == ErrorCancelled)
-        {
-            return OneTimeResult.Cancelled;
-        }
-        catch (Win32Exception e)
-        {
-            throw new UserHopException($"Couldn't open the administrator prompt: {e.Message}", e);
-        }
-
-        using (process)
-        {
-            process.WaitForExit();
-            return process.ExitCode switch
-            {
-                0 => OneTimeResult.Switched,
-                CancelledExitCode => OneTimeResult.Cancelled,
-                _ => OneTimeResult.Failed,
-            };
-        }
+            null or CancelledExitCode => OneTimeResult.Cancelled,
+            0 => OneTimeResult.Switched,
+            _ => OneTimeResult.Failed,
+        };
     }
 
     public static int ToExitCode(OneTimeResult result) => result switch

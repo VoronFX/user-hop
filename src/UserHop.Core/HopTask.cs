@@ -1,7 +1,3 @@
-using System.ComponentModel;
-using System.Diagnostics;
-using static UserHop.Native.NativeMethods;
-
 namespace UserHop;
 
 internal enum TaskKind
@@ -62,34 +58,11 @@ internal static class HopTask
             : existing is null ? "Setting up UserHop for your account; approve the administrator prompt once."
             : $"Switching your UserHop task to run as {(wanted == TaskKind.System ? "SYSTEM" : "you")}; approve the administrator prompt. Your saved passwords are cleared; each is asked for again on the next switch.");
 
-        Process process;
-        try
+        var exitCode = Elevation.Run(config.WorkerPath, $"{RegisterVerb} {caller.Sid.Value} {(wanted == TaskKind.System ? SystemToken : UserToken)}")
+            ?? throw new UserHopException("Setup was cancelled at the administrator prompt.");
+        if (exitCode != 0 || GetKind(caller) != wanted)
         {
-            // ShellExecute has no "run as administrator" verb for .com files, so elevate UserHop.exe.
-            process = Process.Start(new ProcessStartInfo(config.WorkerPath)
-            {
-                Arguments = $"{RegisterVerb} {caller.Sid.Value} {(wanted == TaskKind.System ? SystemToken : UserToken)}",
-                UseShellExecute = true,
-                Verb = "runas",
-                WindowStyle = ProcessWindowStyle.Hidden,
-            })!;
-        }
-        catch (Win32Exception e)
-        {
-            throw new UserHopException(
-                e.NativeErrorCode == ErrorCancelled
-                    ? "Setup was cancelled at the administrator prompt."
-                    : $"Couldn't open the administrator prompt: {e.Message}",
-                e);
-        }
-
-        using (process)
-        {
-            process.WaitForExit();
-            if (process.ExitCode != 0 || GetKind(caller) != wanted)
-            {
-                throw new UserHopException("Couldn't set up your UserHop task. Try again, or run 'userhop status' to check the installation.");
-            }
+            throw new UserHopException("Couldn't set up your UserHop task. Try again, or run 'userhop status' to check the installation.");
         }
     }
 

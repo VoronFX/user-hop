@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using static UserHop.Native.NativeMethods;
 
@@ -247,24 +246,6 @@ internal static class SetupWindow
         return string.Join(Separator, parts);
     }
 
-    // Runs this UserHop.exe as administrator and waits. False if the prompt was cancelled or the
-    // elevated run failed; that run shows its own error.
-    private static bool RunElevated(string arguments)
-    {
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!)
-            {
-                Arguments = arguments,
-                UseShellExecute = true,
-                Verb = "runas",
-            })!;
-            process.WaitForExit();
-            return process.ExitCode == 0;
-        }
-        catch (Win32Exception e) when (e.NativeErrorCode == ErrorCancelled)
-        {
-            return false;
-        }
-    }
+    // False if the prompt was cancelled or the elevated run failed; that run shows its own error.
+    private static bool RunElevated(string arguments) => Elevation.Run(Environment.ProcessPath!, arguments) == 0;
 }
