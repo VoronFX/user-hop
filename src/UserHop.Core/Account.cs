@@ -60,7 +60,17 @@ internal sealed record Account(SecurityIdentifier Sid, string Domain, string Nam
     {
         if (nameOrSid.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase))
         {
-            return FromSid(new SecurityIdentifier(nameOrSid));
+            SecurityIdentifier sid;
+            try
+            {
+                sid = new SecurityIdentifier(nameOrSid);
+            }
+            catch (ArgumentException e)
+            {
+                throw new UserHopException($"'{nameOrSid}' isn't a valid SID.", e);
+            }
+
+            return FromSid(sid);
         }
 
         try

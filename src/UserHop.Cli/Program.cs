@@ -51,6 +51,13 @@ internal static class Program
             Console.Error.WriteLine(e.Message);
             return 1;
         }
+#pragma warning disable CA1031 // Last-resort handler: a message instead of the runtime's crash dump.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            Console.Error.WriteLine($"UserHop failed unexpectedly. {e.GetType().Name}: {e.Message}");
+            return 1;
+        }
     }
 
     // Through the caller's task when they have one; otherwise, or with --password, once without saving.
