@@ -7,3 +7,5 @@ obj/
 *.txt
 *.xml
 *.lnk
+
+artifacts/
