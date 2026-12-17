@@ -1,0 +1,36 @@
+using System.Globalization;
+using Microsoft.Win32;
+
+namespace UserHop;
+
+// UserHop's entry in Settings > Apps: its version, size and Uninstall button. winget reads the
+// version from here to detect updates.
+internal static class UninstallEntry
+{
+    private const string KeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\UserHop";
+
+    public static void Write(HopConfig config)
+    {
+        using var key = Registry.LocalMachine.CreateSubKey(KeyPath);
+        key.SetValue("DisplayName", "UserHop");
+        key.SetValue("DisplayVersion", AppVersion.Text);
+        key.SetValue("DisplayIcon", $"{config.WorkerPath},0");
+        key.SetValue("InstallLocation", config.InstallDirectory);
+
+        // Settings runs this without admin rights; UserHop.exe then asks to confirm and elevates.
+        key.SetValue("UninstallString", $"\"{config.WorkerPath}\" uninstall");
+        key.SetValue("QuietUninstallString", $"\"{config.CliPath}\" uninstall");
+        key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
+        key.SetValue("EstimatedSize", (int)(Directory.EnumerateFiles(config.InstallDirectory).Sum(file => new FileInfo(file).Length) / 1024), RegistryValueKind.DWord);
+        key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+        key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+    }
+
+    public static Version? ReadInstalledVersion()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(KeyPath);
+        return key?.GetValue("DisplayVersion") is string text && Version.TryParse(text, out var version) ? version : null;
+    }
+
+    public static void Delete() => Registry.LocalMachine.DeleteSubKeyTree(KeyPath, throwOnMissingSubKey: false);
+}

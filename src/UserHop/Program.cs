@@ -33,7 +33,7 @@ internal static class Program
                 return 0;
             }
 
-            // The setup window runs these elevated.
+            // The setup window runs these elevated; Settings > Apps runs uninstall without admin rights.
             if (args is ["install", .. var installOptions] && installOptions is [] or ["--add-to-path"])
             {
                 Installer.Install(addToPath: installOptions is [_], TextWriter.Null);
@@ -42,7 +42,15 @@ internal static class Program
 
             if (args is ["uninstall"])
             {
-                Installer.Uninstall(TextWriter.Null);
+                if (Account.IsCurrentProcessElevated)
+                {
+                    Installer.Uninstall(TextWriter.Null);
+                }
+                else
+                {
+                    SetupWindow.RunUninstall();
+                }
+
                 return 0;
             }
 

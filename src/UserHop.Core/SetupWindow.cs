@@ -18,8 +18,17 @@ internal static class SetupWindow
         Wizard.Run(config is not null && Installer.SamePath(AppContext.BaseDirectory, config.InstallDirectory) ? Home(config) : Install(config));
     }
 
+    // Opened by Settings > Apps > Uninstall.
+    public static void RunUninstall()
+    {
+        _ = SetCurrentProcessExplicitAppUserModelID(JumpList.AppUserModelId);
+        Wizard.Run(ConfirmUninstall(HopConfig.LoadInstalled(), back: null));
+    }
+
     private static WizardPage Install(HopConfig? installed)
     {
+        var kind = Installer.Classify();
+        var installedVersion = UninstallEntry.ReadInstalledVersion() is { } version ? AppVersion.Format(version) : null;
         WizardPage? page = null;
         WizardPage? RunInstall(WizardChoice choice)
         {
@@ -32,28 +41,38 @@ internal static class SetupWindow
             return null;
         }
 
+        WizardButton openInstalled = new("Open the installed UserHop", choice =>
+        {
+            _ = Process.Start(installed!.WorkerPath);
+            return null;
+        });
+
         page = new WizardPage
         {
-            Instruction = installed is null ? "Install UserHop?" : "Update UserHop?",
-            Content = installed is null
-                ? $"UserHop installs to {HopConfig.DefaultInstallDirectory} for every account on this PC. Each account then sets up its own hops."
-                : $"UserHop is installed in {installed.InstallDirectory}. Replace it with this copy?",
-            Checkbox = "Let terminals run 'userhop' (adds it to PATH)",
-            Buttons = installed is null
-                ? [new("Install", RunInstall, NeedsElevation: true)]
-                :
-                [
-                    new("Update", RunInstall, NeedsElevation: true),
-                    new("Open the installed UserHop", choice =>
-                    {
-                        _ = Process.Start(installed.WorkerPath);
-                        return null;
-                    }),
-                ],
+            Instruction = kind switch
+            {
+                InstallKind.Fresh => $"Install UserHop {AppVersion.Text}?",
+                InstallKind.Upgrade => $"Update UserHop to {AppVersion.Text}?",
+                InstallKind.Reinstall => $"Reinstall UserHop {AppVersion.Text}?",
+                _ => $"UserHop {installedVersion} is already installed",
+            },
+            Content = kind switch
+            {
+                InstallKind.Fresh => $"UserHop installs to {HopConfig.DefaultInstallDirectory} for every account on this PC. Each account then sets up its own hops.",
+                InstallKind.Upgrade => $"UserHop {installedVersion ?? "(an earlier version)"} is installed in {installed!.InstallDirectory}. Hops, shortcuts and saved passwords are kept.",
+                InstallKind.Reinstall => $"This version is already installed in {installed!.InstallDirectory}. Hops, shortcuts and saved passwords are kept.",
+                _ => $"This copy is older ({AppVersion.Text}). To go back to it, uninstall the installed version first.",
+            },
+            Checkbox = kind == InstallKind.Downgrade ? null : "Let terminals run 'userhop' (adds it to PATH)",
+            Buttons = kind switch
+            {
+                InstallKind.Fresh => [new("Install", RunInstall, NeedsElevation: true)],
+                InstallKind.Downgrade => [openInstalled],
+                _ => [new(kind == InstallKind.Upgrade ? "Update" : "Reinstall", RunInstall, NeedsElevation: true), openInstalled],
+            },
         };
         return page;
     }
-
     private static WizardPage Home(HopConfig config)
     {
         var hops = HopRecords.ListAccounts();
@@ -68,7 +87,7 @@ internal static class SetupWindow
             buttons.Add(new("Change or remove a hop", _ => ChooseHop(config)));
         }
 
-        buttons.Add(new("Uninstall UserHop\nRemove it for every account on this PC", _ => ConfirmUninstall(config), NeedsElevation: true));
+        buttons.Add(new("Uninstall UserHop\nRemove it for every account on this PC", _ => ConfirmUninstall(config, back: () => Home(config)), NeedsElevation: true));
         return new WizardPage
         {
             Instruction = hops.Count == 0 ? "Set up your first hop" : "Switch to another account",
@@ -76,7 +95,7 @@ internal static class SetupWindow
             CommandLinks = true,
             Buttons = buttons,
             CommonButtons = TdcbfCloseButton,
-            Footer = $"Installed in {config.InstallDirectory}. In a terminal, 'userhop help' lists every command.",
+            Footer = $"UserHop {AppVersion.Text}, installed in {config.InstallDirectory}. In a terminal, 'userhop help' lists every command.",
         };
     }
 
@@ -191,7 +210,7 @@ internal static class SetupWindow
         Back = () => Change(config, target),
     };
 
-    private static WizardPage ConfirmUninstall(HopConfig config) => new()
+    private static WizardPage ConfirmUninstall(HopConfig config, Func<WizardPage>? back) => new()
     {
         Icon = TdWarningIcon,
         Instruction = "Uninstall UserHop?",
@@ -206,9 +225,9 @@ internal static class SetupWindow
                     Content = $"{config.InstallDirectory} is deleted at the next restart.",
                     CommonButtons = TdcbfCloseButton,
                 }
-                : ConfirmUninstall(config), NeedsElevation: true),
+                : ConfirmUninstall(config, back), NeedsElevation: true),
         ],
-        Back = () => Home(config),
+        Back = back,
     };
 
     private static WizardPage? RequestPassword(Account target)

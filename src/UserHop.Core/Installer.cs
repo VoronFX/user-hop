@@ -6,12 +6,21 @@ internal static class Installer
 {
     private static readonly string[] s_files = [HopConfig.WorkerFileName, HopConfig.CliFileName];
 
+    public static InstallKind Classify() =>
+        AppVersion.Classify(AppVersion.Current, HopConfig.Load() is not null, UninstallEntry.ReadInstalledVersion());
+
     public static void Install(bool addToPath, TextWriter output)
     {
         RequireElevation();
+        if (Classify() == InstallKind.Downgrade)
+        {
+            throw new UserHopException(
+                $"UserHop {AppVersion.Format(UninstallEntry.ReadInstalledVersion()!)} is installed, newer than this copy ({AppVersion.Text}). To go back, uninstall it first.");
+        }
+
         var installDirectory = HopConfig.DefaultInstallDirectory;
         CopyFiles(installDirectory);
-        output.WriteLine($"Installed to {installDirectory}.");
+        output.WriteLine($"Installed UserHop {AppVersion.Text} to {installDirectory}.");
         if (addToPath && PathVariable.AddToMachine(installDirectory))
         {
             output.WriteLine("Added it to PATH; 'userhop' works in terminals opened from now on.");
@@ -22,6 +31,7 @@ internal static class Installer
         SecretStore.EnsureCreated();
         AuditLog.Register();
         Shortcuts.CreateAppShortcut(config);
+        UninstallEntry.Write(config);
 
         output.WriteLine();
         output.WriteLine("Next, each person who wants to hop opens UserHop from Start in their own account, or runs:");
@@ -41,6 +51,7 @@ internal static class Installer
 
         scheduler.DeleteFolder(TaskDefinition.FolderName);
         HopConfig.Delete();
+        UninstallEntry.Delete();
         AuditLog.Unregister();
         JumpList.Delete();
         Shortcuts.RemoveAppShortcut();
@@ -56,7 +67,7 @@ internal static class Installer
 
         if (RemoveFiles(installDirectory))
         {
-            output.WriteLine($"{installDirectory} will be deleted at the next restart, because this program runs from it.");
+            output.WriteLine($"{installDirectory} will be deleted at the next restart, because a program in it is still running.");
         }
         else
         {
@@ -90,7 +101,47 @@ internal static class Installer
         _ = Directory.CreateDirectory(installDirectory);
         foreach (var source in sources)
         {
-            File.Copy(source, Path.Combine(installDirectory, Path.GetFileName(source)), overwrite: true);
+            Replace(source, Path.Combine(installDirectory, Path.GetFileName(source)));
+        }
+    }
+
+    // A running exe can't be overwritten or deleted, but it can be renamed: the old file moves aside
+    // and is deleted now, or at the next restart if some account still runs it.
+    private static void Replace(string source, string destination)
+    {
+        if (!File.Exists(destination))
+        {
+            File.Copy(source, destination);
+            return;
+        }
+
+        var aside = $"{destination}.{Guid.NewGuid():N}.old";
+        File.Move(destination, aside);
+        try
+        {
+            File.Copy(source, destination);
+        }
+        catch
+        {
+            File.Move(aside, destination);
+            throw;
+        }
+
+        _ = DeleteNowOrAtRestart(aside);
+    }
+
+    // Returns true if the file is in use and was scheduled for deletion at the next restart.
+    private static bool DeleteNowOrAtRestart(string path)
+    {
+        try
+        {
+            File.Delete(path);
+            return false;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _ = MoveFileEx(path, null, MoveFileDelayUntilReboot);
+            return true;
         }
     }
 
@@ -98,17 +149,10 @@ internal static class Installer
     private static bool RemoveFiles(string installDirectory)
     {
         var postponed = false;
-        foreach (var path in s_files.Select(file => Path.Combine(installDirectory, file)).Where(File.Exists))
+        var leftovers = Directory.Exists(installDirectory) ? Directory.EnumerateFiles(installDirectory, "*.old") : [];
+        foreach (var path in s_files.Select(file => Path.Combine(installDirectory, file)).Where(File.Exists).Concat(leftovers).ToList())
         {
-            if (SamePath(path, Environment.ProcessPath!))
-            {
-                _ = MoveFileEx(path, null, MoveFileDelayUntilReboot);
-                postponed = true;
-            }
-            else
-            {
-                File.Delete(path);
-            }
+            postponed |= DeleteNowOrAtRestart(path);
         }
 
         if (!Directory.Exists(installDirectory))

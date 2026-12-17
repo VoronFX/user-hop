@@ -1,6 +1,7 @@
 <Project>
 
   <PropertyGroup>
+    <Version>0.1.0</Version>
     <TargetFramework>net11.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

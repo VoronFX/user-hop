@@ -38,6 +38,7 @@ internal static class Program
                     Console.WriteLine("A password prompt opens on this screen.");
                     break;
                 default:
+                    Console.WriteLine($"UserHop {AppVersion.Text}");
                     Console.WriteLine(CliCommand.Usage);
                     break;
             }

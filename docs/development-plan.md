@@ -73,7 +73,10 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
 - GitHub Actions builds NativeAOT `win-x64` and `win-arm64` zips with SHA-256 checksums on each tag.
 - First run: unzip and open `UserHop.exe`, which offers to install (or run `userhop install` as admin). Each account that hops then opens UserHop from Start, or runs `userhop add <user>`.
 - Building from source: `build/publish.ps1` (needs the VS C++ build tools for NativeAOT).
-- **Later:** a winget manifest; code signing to avoid the SmartScreen warning (SignPath Foundation is free for OSS; Azure Trusted Signing is paid).
+- Updates: opening a newer `UserHop.exe` offers Update, keeping hops, shortcuts and passwords; older copies are refused. Files in use are renamed aside and deleted at the next restart. The version is recorded in the Settings > Apps entry, which also uninstalls.
+- **Later:** a winget manifest (`winget upgrade` then works with no updater in UserHop); a "Check for updates" button that downloads the release and checks its SHA-256.
+- **Signing (undecided):** unsigned downloads show "Windows protected your PC". Options: Azure Artifact Signing (~$10/month, individuals in the USA and Canada only), an OV certificate ($150–300/year, key on a hardware token), SignPath Foundation (free for open source). No certificate gives instant SmartScreen trust since 2024.
+- **Microsoft Store: not now.** An MSIX package can't clean up tasks and passwords on uninstall, and its install folder changes with each version. Listing our own installer needs a paid certificate and adds only discoverability.
 
 ## 7. Decisions and what was dropped
 
@@ -113,5 +116,5 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
    - Installed, it opens from a "UserHop" shortcut that install puts in every account's Start. It lists the account's hops to switch with one click, and adds, changes and removes hops, and uninstalls. Clicking "UserHop" always opens it, so a one-hop account isn't switched away by surprise; "Switch to" shortcuts, hotkeys and the jump list switch directly.
    - Hotkeys stay in the shortcut's Properties: task dialogs have no text box.
    - Considered: WinUI 3 or .NET WPF need a runtime Windows doesn't ship; .NET Framework 4.8 WPF ships with Windows but looks dated.
-7. **Release prep:** version number, README, license, GitHub Actions workflows, security review, remaining manual tests.
+7. **Release prep:** README, license, GitHub Actions workflows, security review, remaining manual tests. Done: version number (0.1.0, in `Directory.Build.props`), the Settings > Apps entry, updates that replace files in use.
 8. **Publish:** commit email and license decisions, public repo, first release, install on the second PC.
