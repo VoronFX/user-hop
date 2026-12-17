@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using Microsoft.Win32;
 
 namespace UserHop;
@@ -14,8 +15,8 @@ internal static class UninstallEntry
         using var key = Registry.LocalMachine.CreateSubKey(KeyPath);
         key.SetValue("DisplayName", "UserHop");
         key.SetValue("DisplayVersion", AppVersion.Text);
-        key.SetValue("Publisher", "Ihor Voronin");
-        key.SetValue("URLInfoAbout", "https://github.com/VoronFX/user-hop");
+        key.SetValue("Publisher", Assembly.GetCustomAttribute<AssemblyCompanyAttribute>()!.Company);
+        key.SetValue("URLInfoAbout", Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(item => item.Key == "RepositoryUrl").Value!);
         key.SetValue("DisplayIcon", $"{config.WorkerPath},0");
         key.SetValue("InstallLocation", config.InstallDirectory);
 
@@ -27,6 +28,8 @@ internal static class UninstallEntry
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
     }
+
+    private static Assembly Assembly => typeof(UninstallEntry).Assembly;
 
     public static Version? ReadInstalledVersion()
     {
