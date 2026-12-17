@@ -22,7 +22,7 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
 1. Download the zip for your PC (`win-x64`, or `win-arm64`) from [Releases](https://github.com/VoronFX/user-hop/releases) and unzip it.
 2. Open `UserHop.exe` and choose **Install**. Check "Let terminals run 'userhop'" to use the `userhop` command in any terminal.
 
-UserHop isn't code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+UserHop isn't code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To check that a zip was built by this repo's release workflow, run `gh attestation verify <zip> --repo VoronFX/user-hop`.
 
 Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer `UserHop.exe` and choose **Update**; your hops, shortcuts and saved passwords are kept.
 
