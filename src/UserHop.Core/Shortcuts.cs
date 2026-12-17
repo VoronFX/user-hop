@@ -17,6 +17,8 @@ internal static class Shortcuts
 
     public static string StartMenuFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "UserHop");
 
+    private static string CommonStartMenuFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "UserHop");
+
     private static string IconFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UserHop", "Icons");
 
@@ -98,23 +100,21 @@ internal static class Shortcuts
             config, $"hop {target.Sid.Value}", $"Switch to {target.Name} with UserHop", File.Exists(icon) ? icon : null, appUserModelId: null, title: $"Switch to {target.Name}");
     }
 
-    // The "UserHop" shortcut in Start: pinned, it shows the jump list of hops on right-click, and a
-    // click hops directly or offers a choice.
-    public static void EnsureAppShortcut(HopConfig config)
+    public static bool HasDesktopCopy(Account target) => File.Exists(Path.Combine(DesktopFolder, FileName(target)));
+
+    // The "UserHop" shortcut in every account's Start, made by install: it opens the setup window, and
+    // pinned, its right-click menu lists the account's own hops.
+    public static void CreateAppShortcut(HopConfig config)
     {
-        var path = Path.Combine(StartMenuFolder, AppShortcutFileName);
-        _ = Directory.CreateDirectory(StartMenuFolder);
+        _ = Directory.CreateDirectory(CommonStartMenuFolder);
         var link = CreateLink(config, string.Empty, "Switch users with UserHop", icon: null, JumpList.AppUserModelId, title: null);
-        ((IPersistFile)link).Save(path, remember: true);
-        WriteRecord(ReadRecord().Union([path], StringComparer.OrdinalIgnoreCase));
+        ((IPersistFile)link).Save(Path.Combine(CommonStartMenuFolder, AppShortcutFileName), remember: true);
     }
 
     public static void RemoveAppShortcut()
     {
-        var path = Path.Combine(StartMenuFolder, AppShortcutFileName);
-        File.Delete(path);
-        WriteRecord(ReadRecord().Except([path], StringComparer.OrdinalIgnoreCase));
-        DeleteEmptyFolders();
+        File.Delete(Path.Combine(CommonStartMenuFolder, AppShortcutFileName));
+        DeleteFolderIfEmpty(CommonStartMenuFolder);
     }
 
     public static void RemoveAll()

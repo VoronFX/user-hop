@@ -5,6 +5,8 @@ namespace UserHop;
 
 internal sealed record Account(SecurityIdentifier Sid, string Domain, string Name)
 {
+    private const int MoreData = 234;
+
     private static readonly SecurityIdentifier s_administrators = new(WellKnownSidType.BuiltinAdministratorsSid, null);
 
     public static Account Current
@@ -98,5 +100,53 @@ internal sealed record Account(SecurityIdentifier Sid, string Domain, string Nam
         }
     }
 
+    // Enabled local accounts, the ones a hop can go to.
+    public static unsafe IReadOnlyList<Account> ListLocal()
+    {
+        var accounts = new List<Account>();
+        uint resume = 0;
+        int status;
+        do
+        {
+            status = NativeMethods.NetUserEnum(null, 1, NativeMethods.FilterNormalAccount, out var buffer, -1, out var count, out _, ref resume);
+            if (status is not (0 or MoreData))
+            {
+                throw new System.ComponentModel.Win32Exception(status);
+            }
+
+            try
+            {
+                var users = (NativeMethods.UserInfo1*)buffer;
+                for (var i = 0; i < count; i++)
+                {
+                    if ((users[i].Flags & NativeMethods.UfAccountDisable) == 0
+                        && TryResolve($@"{Environment.MachineName}\{new string(users[i].Name)}") is { } account)
+                    {
+                        accounts.Add(account);
+                    }
+                }
+            }
+            finally
+            {
+                _ = NativeMethods.NetApiBufferFree(buffer);
+            }
+        }
+        while (status == MoreData);
+
+        return [.. accounts.OrderBy(account => account.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
     public override string ToString() => Name;
+
+    private static Account? TryResolve(string name)
+    {
+        try
+        {
+            return Resolve(name);
+        }
+        catch (UserHopException)
+        {
+            return null;
+        }
+    }
 }

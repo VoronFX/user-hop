@@ -40,14 +40,22 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 
 17. As A: `userhop hotkey B Ctrl+Alt+H`. Pressing Ctrl+Alt+H switches to B. `userhop hotkey C Ctrl+Alt+H` refuses because the keys are taken; `userhop hotkey B none` removes them. Setting a key in the shortcut's Properties shows up in `userhop status`.
 18. `userhop hook prehop "<command writing a file>"` and `userhop hook posthop "<another>" --to B`: on a hop to B both run, without admin rights; on a hop to C only the PreHop one. `status` lists them; `... none` removes them.
-19. Pin "UserHop" from Start > UserHop. Its right-click menu lists a "Switch to" task per hop, with each target's picture. With one hop, a click switches directly; with two or more, a picker lists them and Cancel does nothing. After removing the last hop, the "UserHop" shortcut is gone.
+19. Pin "UserHop" from Start > UserHop. Its right-click menu lists a "Switch to" task per hop, with each target's picture; with no hops it lists none.
+
+## Setup window
+
+20. On a PC without UserHop, open `UserHop.exe` from the unzipped release: "Install UserHop?" with the PATH checkbox. Install asks for administrator approval, then opens the installed UserHop. "UserHop" is in Start for every account.
+21. Opened from the release folder while installed, it offers "Update" and "Open the installed UserHop".
+22. As A in the installed UserHop: Add a hop lists the other enabled accounts, without A and existing hops. Pick B, tick the desktop checkbox, Set up, Enter the password: both shortcuts exist and the hop works. A standard account's first hop shows the shield and asks an administrator.
+23. The main page switches to B in one click. Change or remove a hop: change the password, add a desktop shortcut, remove the hop. Cancel and Esc go back a page; on the main page they close the window.
+24. Uninstall from the window asks for approval, then reports the folder is deleted at the next restart.
 
 ## One-time switches
 
-20. On a PC without UserHop installed, from the unzipped release in a normal terminal: `userhop to B` shows the administrator prompt, then B's password prompt, and switches. Nothing is saved: there's no `HKLM\SOFTWARE\UserHop`. Cancelling either prompt prints "Cancelled.". From standard account C, `userhop to A` works the same way after an administrator approves the prompt.
-21. In an administrator terminal: `userhop to B --password <B's password>` switches with no prompts; a wrong password fails with the Windows error. `echo <password> | userhop to B --password -` switches too, and `--password -` without piped input asks without echoing. In a normal terminal `--password` is refused.
-22. With A's hop to B set up, `userhop to B --password ...` in an administrator terminal switches once and leaves A's stored password unchanged.
+25. On a PC without UserHop installed, from the unzipped release in a normal terminal: `userhop to B` shows the administrator prompt, then B's password prompt, and switches. Nothing is saved: there's no `HKLM\SOFTWARE\UserHop`. Cancelling either prompt prints "Cancelled.". From standard account C, `userhop to A` works the same way after an administrator approves the prompt.
+26. In an administrator terminal: `userhop to B --password <B's password>` switches with no prompts; a wrong password fails with the Windows error. `echo <password> | userhop to B --password -` switches too, and `--password -` without piped input asks without echoing. In a normal terminal `--password` is refused.
+27. With A's hop to B set up, `userhop to B --password ...` in an administrator terminal switches once and leaves A's stored password unchanged.
 
 ## Uninstall
 
-23. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone, along with the current user's shortcuts. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it.
+28. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone, along with the current user's shortcuts. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it.

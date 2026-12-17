@@ -264,10 +264,51 @@ internal static unsafe partial class NativeMethods
     public const int IdYes = 6;
     public static readonly nint TdWarningIcon = 0xFFFF;
 
-    // Picker dialog. TASKDIALOGCONFIG and TASKDIALOG_BUTTON are byte-packed (pshpack1 in CommCtrl.h).
+    // The setup window. TASKDIALOGCONFIG and TASKDIALOG_BUTTON are byte-packed (pshpack1 in CommCtrl.h).
+    public const int TdfUseHiconMain = 0x0002;
     public const int TdfAllowDialogCancellation = 0x0008;
     public const int TdfUseCommandLinks = 0x0010;
+    public const int TdfVerificationFlagChecked = 0x0100;
     public const int TdcbfCancelButton = 0x0008;
+    public const int TdcbfCloseButton = 0x0020;
+    public const int TdnCreated = 0;
+    public const int TdnNavigated = 1;
+    public const int TdnButtonClicked = 2;
+    public const int TdnRadioButtonClicked = 6;
+    public const int TdnVerificationClicked = 8;
+    public const uint TdmNavigatePage = 0x0400 + 101;
+    public const uint TdmSetButtonElevationRequiredState = 0x0400 + 115;
+    public const int SFalse = 1;
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    public static partial nint SendMessage(nint window, uint message, nuint wParam, nint lParam);
+
+    [LibraryImport("shell32.dll", EntryPoint = "ExtractIconExW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial uint ExtractIconEx(string file, int index, nint* largeIcons, nint* smallIcons, uint count);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DestroyIcon(nint icon);
+
+    // Local accounts
+    public const int FilterNormalAccount = 0x2;
+    public const uint UfAccountDisable = 0x2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct UserInfo1
+    {
+        public char* Name;
+        public char* Password;
+        public uint PasswordAge;
+        public uint Privilege;
+        public char* HomeDirectory;
+        public char* Comment;
+        public uint Flags;
+        public char* ScriptPath;
+    }
+
+    [LibraryImport("netapi32.dll")]
+    public static partial int NetUserEnum(char* serverName, int level, int filter, out nint buffer, int preferredMaxLength, out int entriesRead, out int totalEntries, ref uint resumeHandle);
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     public struct TaskDialogButton

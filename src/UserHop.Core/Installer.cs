@@ -17,14 +17,16 @@ internal static class Installer
             output.WriteLine("Added it to PATH; 'userhop' works in terminals opened from now on.");
         }
 
-        new HopConfig(installDirectory).Save();
+        var config = new HopConfig(installDirectory);
+        config.Save();
         SecretStore.EnsureCreated();
         AuditLog.Register();
+        Shortcuts.CreateAppShortcut(config);
 
         output.WriteLine();
-        output.WriteLine("Next, each person who wants to hop runs this from their own account, once per target:");
+        output.WriteLine("Next, each person who wants to hop opens UserHop from Start in their own account, or runs:");
         output.WriteLine("  userhop add <user>");
-        output.WriteLine("It creates the shortcut and asks for that user's password. Only administrator accounts can hop.");
+        output.WriteLine("Either way, it creates a shortcut and asks for that user's password once.");
     }
 
     public static void Uninstall(TextWriter output)
@@ -41,6 +43,7 @@ internal static class Installer
         HopConfig.Delete();
         AuditLog.Unregister();
         JumpList.Delete();
+        Shortcuts.RemoveAppShortcut();
         Shortcuts.RemoveAll();
         output.WriteLine("Removed the scheduled tasks, settings, stored passwords and your shortcuts.");
         output.WriteLine("Other users can delete their shortcuts from Start > UserHop.");
@@ -125,7 +128,7 @@ internal static class Installer
         return postponed;
     }
 
-    private static bool SamePath(string first, string second) =>
+    public static bool SamePath(string first, string second) =>
         string.Equals(
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(first)),
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(second)),

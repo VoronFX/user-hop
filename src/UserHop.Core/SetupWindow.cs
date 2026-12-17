@@ -1,0 +1,251 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using static UserHop.Native.NativeMethods;
+
+namespace UserHop;
+
+// What the "UserHop" shortcut opens: switch, add, change or remove hops, install and uninstall. Run
+// from anywhere but the install folder, it offers to install or update from its own folder.
+internal static class SetupWindow
+{
+    private const string Separator = "  ·  ";
+
+    public static void Run()
+    {
+        // Groups the window with the pinned "UserHop" icon on the taskbar.
+        _ = SetCurrentProcessExplicitAppUserModelID(JumpList.AppUserModelId);
+        var config = HopConfig.Load();
+        Wizard.Run(config is not null && Installer.SamePath(AppContext.BaseDirectory, config.InstallDirectory) ? Home(config) : Install(config));
+    }
+
+    private static WizardPage Install(HopConfig? installed)
+    {
+        WizardPage? page = null;
+        WizardPage? RunInstall(WizardChoice choice)
+        {
+            if (!RunElevated(choice.Checked ? "install --add-to-path" : "install"))
+            {
+                return page;
+            }
+
+            _ = Process.Start(HopConfig.LoadInstalled().WorkerPath);
+            return null;
+        }
+
+        page = new WizardPage
+        {
+            Instruction = installed is null ? "Install UserHop?" : "Update UserHop?",
+            Content = installed is null
+                ? $"UserHop installs to {HopConfig.DefaultInstallDirectory} for every account on this PC. Each account then sets up its own hops."
+                : $"UserHop is installed in {installed.InstallDirectory}. Replace it with this copy?",
+            Checkbox = "Let terminals run 'userhop' (adds it to PATH)",
+            Buttons = installed is null
+                ? [new("Install", RunInstall, NeedsElevation: true)]
+                :
+                [
+                    new("Update", RunInstall, NeedsElevation: true),
+                    new("Open the installed UserHop", choice =>
+                    {
+                        _ = Process.Start(installed.WorkerPath);
+                        return null;
+                    }),
+                ],
+        };
+        return page;
+    }
+
+    private static WizardPage Home(HopConfig config)
+    {
+        var hops = HopRecords.ListAccounts();
+        var buttons = hops.Select(target => new WizardButton($"Switch to {target.Name}\n{Describe(target)}", choice =>
+        {
+            _ = Launcher.Request(WorkerOperation.Hop, target.Sid.Value);
+            return null;
+        })).ToList();
+        buttons.Add(new("Add a hop\nEnter another account's password once; switching there won't ask again", _ => ChooseTarget(config)));
+        if (hops.Count > 0)
+        {
+            buttons.Add(new("Change or remove a hop", _ => ChooseHop(config)));
+        }
+
+        buttons.Add(new("Uninstall UserHop\nRemove it for every account on this PC", _ => ConfirmUninstall(config), NeedsElevation: true));
+        return new WizardPage
+        {
+            Instruction = hops.Count == 0 ? "Set up your first hop" : "Switch to another account",
+            Content = hops.Count == 0 ? "A hop switches to another account in one click, without a password prompt." : null,
+            CommandLinks = true,
+            Buttons = buttons,
+            CommonButtons = TdcbfCloseButton,
+            Footer = $"Installed in {config.InstallDirectory}. In a terminal, 'userhop help' lists every command.",
+        };
+    }
+
+    private static WizardPage ChooseTarget(HopConfig config)
+    {
+        var caller = Account.Current;
+        var existing = HopRecords.List();
+        var administrators = Account.GetLocalAdministrators();
+        var candidates = Account.ListLocal().Where(account => account.Sid != caller.Sid && !existing.Contains(account.Sid)).ToList();
+        return candidates.Count == 0
+            ? new WizardPage
+            {
+                Icon = TdInformationIcon,
+                Instruction = "No accounts left to add",
+                Content = "Every other account on this PC already has a hop, or there are no other accounts.",
+                CommonButtons = TdcbfOkButton,
+                Back = () => Home(config),
+            }
+            : new WizardPage
+            {
+                Instruction = "Which account should the hop switch to?",
+                CommandLinks = true,
+                Buttons = [.. candidates.Select(target => new WizardButton(
+                    $"{target.Name}\n{(administrators.Contains(target.Sid) ? "Administrator" : "Standard account")}",
+                    _ => AddOptions(config, target)))],
+                Back = () => Home(config),
+            };
+    }
+
+    private static WizardPage AddOptions(HopConfig config, Account target)
+    {
+        var caller = Account.Current;
+        var hasTask = HopTask.GetKind(caller) is not null;
+        var askKind = !hasTask && Account.GetLocalAdministrators().Contains(caller.Sid);
+        return new WizardPage
+        {
+            Instruction = $"Hop to {target.Name}",
+            Content = hasTask
+                ? $"Creates 'Switch to {target.Name}' in Start, then asks for {target.Name}'s password."
+                : $"Creates 'Switch to {target.Name}' in Start, then asks for {target.Name}'s password. Your account's first hop needs an administrator to approve it once.",
+            Options = askKind ? ["Run my hops as me", "Run my hops as SYSTEM"] : [],
+            Details = askKind ? "This applies to all your hops. Running as you is the usual choice; changing it later clears your saved passwords." : null,
+            Checkbox = "Also put a shortcut on the desktop",
+            Buttons = [new("Set up", choice => SetUp(config, target, choice, askKind), NeedsElevation: !hasTask)],
+            Back = () => ChooseTarget(config),
+        };
+    }
+
+    private static WizardPage SetUp(HopConfig config, Account target, WizardChoice choice, bool askedKind)
+    {
+        TaskKind? kind = askedKind ? choice.Option == 1 ? TaskKind.System : TaskKind.User : null;
+        _ = Hops.Create(target, choice.Checked, kind, hotkey: null, TextWriter.Null);
+        return new WizardPage
+        {
+            Icon = TdInformationIcon,
+            Instruction = $"Last step: {target.Name}'s password",
+            Content = $"'Switch to {target.Name}' is in Start > UserHop. To pin it, right-click it and choose Pin to taskbar; to give it a hotkey, set one in its Properties.\n\nEnter {target.Name}'s password once, and UserHop saves it encrypted so switching won't ask again.",
+            Buttons = [new("Enter the password", _ => RequestPassword(target))],
+            Back = () => Home(config),
+        };
+    }
+
+    private static WizardPage ChooseHop(HopConfig config) => new()
+    {
+        Instruction = "Which hop?",
+        CommandLinks = true,
+        Buttons = [.. HopRecords.ListAccounts().Select(target => new WizardButton($"{target.Name}\n{Describe(target)}", _ => Change(config, target)))],
+        Back = () => Home(config),
+    };
+
+    private static WizardPage Change(HopConfig config, Account target)
+    {
+        var buttons = new List<WizardButton>
+        {
+            new($"Change the saved password\nAfter {target.Name}'s password changes, or if switching asks for it", _ => RequestPassword(target)),
+        };
+        if (!Shortcuts.HasDesktopCopy(target))
+        {
+            buttons.Add(new("Put a shortcut on the desktop", choice =>
+            {
+                _ = Shortcuts.Create(target, config, onDesktop: true, Shortcuts.GetHotkey(target));
+                return Change(config, target);
+            }));
+        }
+
+        buttons.Add(new("Remove this hop\nDeletes its shortcuts and saved password", _ => ConfirmRemove(config, target)));
+        return new WizardPage
+        {
+            Instruction = $"Hop to {target.Name}",
+            Content = Shortcuts.GetHotkey(target) is { } hotkey
+                ? $"Hotkey: {hotkey}. To change it, open the shortcut's Properties."
+                : "No hotkey. To set one, open the shortcut's Properties in Start > UserHop.",
+            CommandLinks = true,
+            Buttons = buttons,
+            Back = () => ChooseHop(config),
+        };
+    }
+
+    private static WizardPage ConfirmRemove(HopConfig config, Account target) => new()
+    {
+        Icon = TdWarningIcon,
+        Instruction = $"Remove the hop to {target.Name}?",
+        Content = "Deletes its shortcuts and its saved password. You can add it again later.",
+        Buttons =
+        [
+            new("Remove", _ =>
+            {
+                Hops.Remove(target.Sid.Value, TextWriter.Null);
+                return Home(config);
+            }),
+        ],
+        Back = () => Change(config, target),
+    };
+
+    private static WizardPage ConfirmUninstall(HopConfig config) => new()
+    {
+        Icon = TdWarningIcon,
+        Instruction = "Uninstall UserHop?",
+        Content = "Removes UserHop from this PC, with every account's saved passwords. Shortcuts in other accounts stop working; they can delete them from Start.",
+        Buttons =
+        [
+            new("Uninstall", _ => RunElevated("uninstall")
+                ? new WizardPage
+                {
+                    Icon = TdInformationIcon,
+                    Instruction = "UserHop is uninstalled",
+                    Content = $"{config.InstallDirectory} is deleted at the next restart.",
+                    CommonButtons = TdcbfCloseButton,
+                }
+                : ConfirmUninstall(config), NeedsElevation: true),
+        ],
+        Back = () => Home(config),
+    };
+
+    private static WizardPage? RequestPassword(Account target)
+    {
+        _ = Launcher.Request(WorkerOperation.SetPassword, target.Sid.Value);
+        return null;
+    }
+
+    private static string Describe(Account target)
+    {
+        var parts = new List<string> { Sessions.FindSessionOf(target) is null ? "signed out: opens the sign-in screen" : "signed in" };
+        if (Shortcuts.GetHotkey(target) is { } hotkey)
+        {
+            parts.Add(hotkey.ToString());
+        }
+
+        return string.Join(Separator, parts);
+    }
+
+    // Runs this UserHop.exe as administrator and waits. False if the prompt was cancelled or the
+    // elevated run failed; that run shows its own error.
+    private static bool RunElevated(string arguments)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!)
+            {
+                Arguments = arguments,
+                UseShellExecute = true,
+                Verb = "runas",
+            })!;
+            process.WaitForExit();
+            return process.ExitCode == 0;
+        }
+        catch (Win32Exception e) when (e.NativeErrorCode == ErrorCancelled)
+        {
+            return false;
+        }
+    }
+}

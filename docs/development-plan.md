@@ -65,12 +65,12 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 
 ## 5. Speed
 
-Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~0–10 ms, and the worker ~30 ms before Windows switches. Windows' own switch takes 1.0–1.3 s, so UserHop adds about 5%. Every "switched" event in the Application log records the worker's stage timings; `hop --timing` prints the launcher's.
+Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~0–10 ms, and the worker ~30 ms before Windows switches. Windows' own switch takes 1.0–1.3 s, so UserHop adds about 5%. Every "switched" event in the Application log records the worker's stage timings; `to --timing` prints the launcher's.
 
 ## 6. Distribution
 
 - GitHub Actions builds NativeAOT `win-x64` and `win-arm64` zips with SHA-256 checksums on each tag.
-- First run: unzip, run `userhop install` as admin, then `userhop add <user>` from each account that hops.
+- First run: unzip and open `UserHop.exe`, which offers to install (or run `userhop install` as admin). Each account that hops then opens UserHop from Start, or runs `userhop add <user>`.
 - Building from source: `build/publish.ps1` (needs the VS C++ build tools for NativeAOT).
 - **Later:** a winget manifest; code signing to avoid the SmartScreen warning (SignPath Foundation is free for OSS; Azure Trusted Signing is paid).
 
@@ -104,9 +104,13 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
 5. **Extras.** Done.
    - Shortcut hotkeys (`add --hotkey`, `hotkey`), set on the Start menu shortcut, where Windows listens for them. The shortcut is the only record, so a key changed in its Properties counts too. The same keys in two accounts act as a toggle, so no separate toggle shortcut.
    - `hook` command with hooks for every hop and per target.
-   - A "UserHop" Start shortcut with its own AppUserModelID: pinned, its jump list has a "Switch to" task per hop, and a click hops to the only target or shows a picker.
+   - A "UserHop" Start shortcut with its own AppUserModelID: pinned, its jump list has a "Switch to" task per hop.
    - An app icon, drawn by `build/draw-icon.ps1`.
-   - Tested live: hotkey, every-hop hook, jump list. The picker with several targets isn't tested yet (manual test 19).
-6. **Optional setup window** (WinUI 3, which supports NativeAOT).
+   - Tested live: hotkey, every-hop hook, jump list.
+6. **Setup window**, in UserHop.exe as task dialog pages, so it adds nothing to install and stays native. Done.
+   - Opened from anywhere but the install folder, it offers to install or update from its own folder.
+   - Installed, it opens from a "UserHop" shortcut that install puts in every account's Start. It lists the account's hops to switch with one click, and adds, changes and removes hops, and uninstalls. Clicking "UserHop" always opens it, so a one-hop account isn't switched away by surprise; "Switch to" shortcuts, hotkeys and the jump list switch directly.
+   - Hotkeys stay in the shortcut's Properties: task dialogs have no text box.
+   - Considered: WinUI 3 or .NET WPF need a runtime Windows doesn't ship; .NET Framework 4.8 WPF ships with Windows but looks dated.
 7. **Release prep:** version number, README, license, GitHub Actions workflows, security review, remaining manual tests.
 8. **Publish:** commit email and license decisions, public repo, first release, install on the second PC.

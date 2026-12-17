@@ -29,7 +29,20 @@ internal static class Program
 
             if (args is [])
             {
-                Picker.Run();
+                SetupWindow.Run();
+                return 0;
+            }
+
+            // The setup window runs these elevated.
+            if (args is ["install", .. var installOptions] && installOptions is [] or ["--add-to-path"])
+            {
+                Installer.Install(addToPath: installOptions is [_], TextWriter.Null);
+                return 0;
+            }
+
+            if (args is ["uninstall"])
+            {
+                Installer.Uninstall(TextWriter.Null);
                 return 0;
             }
 
