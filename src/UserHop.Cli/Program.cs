@@ -18,7 +18,7 @@ internal static class Program
                     Installer.Uninstall(Console.Out);
                     break;
                 case CliVerb.Add:
-                    Hops.Add(command.User!, command.OnDesktop, command.TaskKind, Console.Out);
+                    Hops.Add(command.User!, command.OnDesktop, command.TaskKind, command.Hotkey, Console.Out);
                     break;
                 case CliVerb.Remove:
                     Hops.Remove(command.User!, Console.Out);
@@ -33,6 +33,9 @@ internal static class Program
                         Console.WriteLine("The worker's timings are in the Application event log: source UserHop, event 1000.");
                     }
 
+                    break;
+                case CliVerb.Hotkey:
+                    Hops.SetHotkey(command.User!, command.Hotkey, Console.Out);
                     break;
                 case CliVerb.Password:
                     _ = Launcher.Request(WorkerOperation.SetPassword, command.User!);

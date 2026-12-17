@@ -12,6 +12,7 @@ public sealed class CliCommandTests
     [InlineData(CliVerb.Status, null, "status")]
     [InlineData(CliVerb.Hop, "bob", "hop", "bob")]
     [InlineData(CliVerb.Password, "bob", "password", "bob")]
+    [InlineData(CliVerb.Hotkey, "bob", "hotkey", "bob", "none")]
     internal void ParsesCommands(CliVerb verb, string? user, params string[] args)
     {
         var command = CliCommand.Parse(args);
@@ -41,6 +42,15 @@ public sealed class CliCommandTests
     }
 
     [Theory]
+    [InlineData(0x0631, "add", "bob", "--hotkey", "Ctrl+Alt+1")]
+    [InlineData(0x0631, "add", "bob", "--desktop", "--hotkey", "ctrl+alt+1", "--system")]
+    [InlineData(0x0648, "hotkey", "bob", "Ctrl+Alt+H")]
+    [InlineData(-1, "hotkey", "bob", "none")]
+    [InlineData(-1, "add", "bob")]
+    public void ParsesHotkeys(int expected, params string[] args) =>
+        Assert.Equal(expected, CliCommand.Parse(args).Hotkey is { } hotkey ? hotkey.Value : -1);
+
+    [Theory]
     [InlineData("install", "alice", "bob")]
     [InlineData("install", "--add-to-PATH")]
     [InlineData("add")]
@@ -49,6 +59,11 @@ public sealed class CliCommandTests
     [InlineData("add", "bob", "carol")]
     [InlineData("add", "bob", "--system", "--system")]
     [InlineData("add", "bob", "--system", "--as-me")]
+    [InlineData("add", "bob", "--hotkey")]
+    [InlineData("add", "bob", "--hotkey", "H")]
+    [InlineData("add", "bob", "--hotkey", "Ctrl+Alt+1", "--hotkey", "Ctrl+Alt+2")]
+    [InlineData("hotkey", "bob")]
+    [InlineData("hotkey", "bob", "Shift+H")]
     [InlineData("remove")]
     [InlineData("hop")]
     [InlineData("hop", "alice", "bob")]

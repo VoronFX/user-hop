@@ -49,30 +49,21 @@ internal static class StatusReport
 
         output.WriteLine();
         output.WriteLine("Your hops:");
-        if (taskKind is null)
+        var stored = elevated ? SecretStore.ListTargets(caller.Sid) : [];
+        var targets = HopRecords.List().Union(stored).ToList();
+        if (taskKind is null || targets.Count == 0)
         {
             output.WriteLine("  None yet. Set one up with 'userhop add <user>'.");
         }
-        else if (elevated)
-        {
-            var targets = SecretStore.ListTargets(caller.Sid);
-            if (targets.Count == 0)
-            {
-                output.WriteLine("  No stored passwords. Set up a hop with 'userhop add <user>'.");
-            }
 
-            foreach (var target in targets)
-            {
-                output.WriteLine($"  {DescribeHop(caller, target, checkPassword: taskKind == TaskKind.User, problems)}");
-            }
+        var passwordCheck = !elevated ? PasswordCheck.None : taskKind == TaskKind.User ? PasswordCheck.Validate : PasswordCheck.StoredForSystem;
+        foreach (var target in targets)
+        {
+            output.WriteLine($"  {DescribeHop(caller, target, passwordCheck, stored.Contains(target), problems)}");
         }
-        else
-        {
-            foreach (var shortcut in Shortcuts.List())
-            {
-                output.WriteLine($"  {Path.GetFileNameWithoutExtension(shortcut)}");
-            }
 
+        if (!elevated && targets.Count > 0)
+        {
             output.WriteLine();
             output.WriteLine("Run this from a terminal opened with 'Run as administrator' to also check the stored passwords.");
         }
@@ -93,7 +84,16 @@ internal static class StatusReport
         return false;
     }
 
-    private static string DescribeHop(Account caller, SecurityIdentifier sid, bool checkPassword, List<string> problems)
+    private enum PasswordCheck
+    {
+        None,
+        Validate,
+
+        // Passwords stored by a SYSTEM task are encrypted for SYSTEM; this process can't decrypt them.
+        StoredForSystem,
+    }
+
+    private static string DescribeHop(Account caller, SecurityIdentifier sid, PasswordCheck passwordCheck, bool isStored, List<string> problems)
     {
         Account target;
         try
@@ -102,7 +102,7 @@ internal static class StatusReport
         }
         catch (UserHopException)
         {
-            problems.Add($"A stored password belongs to an account that no longer exists ({sid}). Remove it with 'userhop remove {sid}'.");
+            problems.Add($"A hop goes to an account that no longer exists ({sid}). Remove it with 'userhop remove {sid}'.");
             return $"{sid}: deleted account";
         }
 
@@ -112,9 +112,20 @@ internal static class StatusReport
         var shortcut = File.Exists(Path.Combine(Shortcuts.StartMenuFolder, Shortcuts.FileName(target)))
             ? "shortcut in Start"
             : $"no shortcut (run 'userhop add {target.Name}')";
-        // Passwords stored by a SYSTEM task are encrypted for SYSTEM; this process can't decrypt them.
-        var password = checkPassword ? DescribePassword(caller, target, problems) : "password stored for SYSTEM, checked on the next hop";
-        return $"{target.Name}: {session}; {shortcut}; {password}";
+        var parts = new List<string> { session, shortcut };
+        if (HopRecords.GetHotkey(target.Sid) is { } hotkey)
+        {
+            parts.Add($"hotkey {hotkey}");
+        }
+
+        if (passwordCheck != PasswordCheck.None)
+        {
+            parts.Add(!isStored ? "no stored password (asked on the next hop)"
+                : passwordCheck == PasswordCheck.Validate ? DescribePassword(caller, target, problems)
+                : "password stored for SYSTEM, checked on the next hop");
+        }
+
+        return $"{target.Name}: {string.Join("; ", parts)}";
     }
 
     private static string DescribePassword(Account caller, Account target, List<string> problems)

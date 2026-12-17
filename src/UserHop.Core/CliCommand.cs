@@ -10,18 +10,26 @@ internal enum CliVerb
     Status,
     Hop,
     Password,
+    Hotkey,
 }
 
 internal sealed record CliCommand(
-    CliVerb Verb, string? User = null, bool OnDesktop = false, TaskKind? TaskKind = null, bool Timing = false, bool AddToPath = false)
+    CliVerb Verb,
+    string? User = null,
+    bool OnDesktop = false,
+    TaskKind? TaskKind = null,
+    Hotkey? Hotkey = null,
+    bool Timing = false,
+    bool AddToPath = false)
 {
     public const string Usage = """
         Usage:
           userhop install [--add-to-path]     Install UserHop on this PC (run as administrator).
                                               --add-to-path lets you type 'userhop' in any new terminal.
           userhop uninstall                   Remove UserHop, its tasks and stored passwords (run as administrator)
-          userhop add <user> [--desktop] [--system | --as-me]
+          userhop add <user> [--desktop] [--hotkey <keys>] [--system | --as-me]
                                               Set up a hop to <user>: creates the shortcut and asks for their password.
+                                              --hotkey sets keys such as Ctrl+Alt+1 (Ctrl or Alt, a letter, digit or F-key).
                                               --system makes your hop task run as SYSTEM, --as-me as you (admins only;
                                               the default). Standard accounts always use SYSTEM. Changing it clears
                                               your stored passwords.
@@ -29,6 +37,7 @@ internal sealed record CliCommand(
           userhop status                      Check the installation (as administrator, also your stored passwords)
           userhop hop <user> [--timing]       Switch to <user>, optionally printing how long each step took
           userhop password <user>             Update the stored password of <user>
+          userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>
           userhop help                        Show this help
         """;
 
@@ -50,6 +59,8 @@ internal sealed record CliCommand(
             ["hop", var user] when IsUserName(user) => new CliCommand(CliVerb.Hop, user),
             ["hop", var user, "--timing"] when IsUserName(user) => new CliCommand(CliVerb.Hop, user, Timing: true),
             ["password", var user] when IsUserName(user) => new CliCommand(CliVerb.Password, user),
+            ["hotkey", var user, "none"] when IsUserName(user) => new CliCommand(CliVerb.Hotkey, user),
+            ["hotkey", var user, var keys] when IsUserName(user) => new CliCommand(CliVerb.Hotkey, user, Hotkey: ParseHotkey(keys)),
             _ => throw Unexpected(args),
         };
     }
@@ -58,10 +69,14 @@ internal sealed record CliCommand(
     {
         var onDesktop = false;
         TaskKind? taskKind = null;
-        foreach (var option in options)
+        Hotkey? hotkey = null;
+        for (var i = 0; i < options.Length; i++)
         {
-            switch (option)
+            switch (options[i])
             {
+                case "--hotkey" when hotkey is null && i + 1 < options.Length:
+                    hotkey = ParseHotkey(options[++i]);
+                    break;
                 case "--desktop" when !onDesktop:
                     onDesktop = true;
                     break;
@@ -76,8 +91,13 @@ internal sealed record CliCommand(
             }
         }
 
-        return new CliCommand(CliVerb.Add, user, onDesktop, taskKind);
+        return new CliCommand(CliVerb.Add, user, onDesktop, taskKind, hotkey);
     }
+
+    private static Hotkey ParseHotkey(string keys) =>
+        UserHop.Hotkey.TryParse(keys, out var hotkey)
+            ? hotkey.Value
+            : throw new UserHopException($"'{keys}' isn't a hotkey Windows accepts. Use Ctrl or Alt, optionally Shift, then a letter, digit or F1–F24, for example Ctrl+Alt+1.");
 
     private static UserHopException Unexpected(string[] args) =>
         new($"Unexpected arguments: {string.Join(' ', args)}{Environment.NewLine}{Environment.NewLine}{Usage}");

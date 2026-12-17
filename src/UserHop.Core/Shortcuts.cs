@@ -18,19 +18,30 @@ internal static class Shortcuts
     private static string IconFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UserHop", "Icons");
 
+    private static string DesktopFolder => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+
     public static string FileName(Account target) => $"Switch to {target.Name}.lnk";
 
-    public static CreatedShortcut Create(Account target, HopConfig config, bool onDesktop)
+    public static string? TargetNameFromFileName(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        return name.StartsWith("Switch to ", StringComparison.Ordinal) ? name["Switch to ".Length..] : null;
+    }
+
+    // Creates or rewrites the target's shortcuts. A desktop copy made earlier is kept. The hotkey goes
+    // only on the Start menu copy, so two shortcuts never compete for the same keys.
+    public static CreatedShortcut Create(Account target, HopConfig config, bool onDesktop, Hotkey? hotkey)
     {
         var icon = CreateIcon(target);
-        var folders = onDesktop
-            ? [StartMenuFolder, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)]
-            : new[] { StartMenuFolder };
-        var paths = folders.Select(folder => Path.Combine(folder, FileName(target))).ToList();
+        var desktopCopy = Path.Combine(DesktopFolder, FileName(target));
+        var startMenuCopy = Path.Combine(StartMenuFolder, FileName(target));
+        var paths = onDesktop || ReadRecord().Contains(desktopCopy, StringComparer.OrdinalIgnoreCase) && File.Exists(desktopCopy)
+            ? new List<string> { startMenuCopy, desktopCopy }
+            : [startMenuCopy];
         foreach (var path in paths)
         {
             _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            Save(path, target, config, icon);
+            Save(path, target, config, icon, path == startMenuCopy ? hotkey : null);
         }
 
         WriteRecord(ReadRecord().Union(paths, StringComparer.OrdinalIgnoreCase));
@@ -115,7 +126,7 @@ internal static class Shortcuts
         return path;
     }
 
-    private static void Save(string path, Account target, HopConfig config, string? icon)
+    private static void Save(string path, Account target, HopConfig config, string? icon, Hotkey? hotkey)
     {
         var link = ComObjects.Create<IShellLinkW>(ShellIds.ShellLinkClass, ShellIds.ShellLink);
         link.SetPath(config.WorkerPath);
@@ -125,6 +136,11 @@ internal static class Shortcuts
         if (icon is not null)
         {
             link.SetIconLocation(icon, 0);
+        }
+
+        if (hotkey is { } keys)
+        {
+            link.SetHotkey(keys.Value);
         }
 
         // A distinct ID per target keeps pinned shortcuts from merging on the taskbar.
