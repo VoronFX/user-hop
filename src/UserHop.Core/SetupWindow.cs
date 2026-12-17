@@ -73,6 +73,7 @@ internal static class SetupWindow
         };
         return page;
     }
+
     private static WizardPage Home(HopConfig config)
     {
         var hops = HopRecords.ListAccounts();
