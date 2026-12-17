@@ -60,9 +60,13 @@ internal static class StatusReport
         output.WriteLine("Your hops:");
         var stored = elevated ? SecretStore.ListTargets(caller.Sid) : [];
         var targets = HopRecords.List().Union(stored).ToList();
-        if (taskKind is null || targets.Count == 0)
+        if (targets.Count == 0)
         {
             output.WriteLine("  None yet. Set one up with 'userhop add <user>'.");
+        }
+        else if (taskKind is null)
+        {
+            problems.Add("Your hop task is missing, for example after UserHop was reinstalled, so your hops can't switch. Run 'userhop add <user>' for one of them to recreate it.");
         }
 
         var passwordCheck = !elevated ? PasswordCheck.None : taskKind == TaskKind.User ? PasswordCheck.Validate : PasswordCheck.StoredForSystem;
