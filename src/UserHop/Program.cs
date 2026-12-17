@@ -62,15 +62,30 @@ internal static class Program
                 return OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(onceTarget), password: null, new StageTimer()));
             }
 
-            if (args is ["hop", var target])
+            // For your own shortcuts and scripts: like 'userhop to', without a console window.
+            if (args is ["to", var toTarget])
             {
-                _ = Launcher.Request(WorkerOperation.Hop, target);
+                var target = Account.Resolve(toTarget);
+                if (Hops.IsSetUp(target))
+                {
+                    _ = Launcher.Request(WorkerOperation.Hop, target.Sid.Value);
+                    return 0;
+                }
+
+                return OneTimeHop.ToExitCode(Account.IsCurrentProcessElevated
+                    ? OneTimeHop.Run(target, password: null, new StageTimer())
+                    : OneTimeHop.RunElevated(target));
+            }
+
+            if (args is ["hop", var hopTarget])
+            {
+                _ = Launcher.Request(WorkerOperation.Hop, hopTarget);
                 return 0;
             }
 
             Dialogs.Error(
                 "UserHop was started with unexpected arguments",
-                "Shortcuts run UserHop.exe without arguments, or with: hop <user>. For setup commands, run 'userhop help' in a terminal.");
+                "Run UserHop.exe without arguments to open it, or with 'to <user>' to switch. For other commands, run 'userhop help' in a terminal.");
             return 2;
         }
         catch (UserHopException e)
