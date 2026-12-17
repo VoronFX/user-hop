@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Security.Principal;
 using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
@@ -25,11 +24,7 @@ internal static class Worker
             timer.Add("worker start", DateTime.Now - process.StartTime);
         }
 
-        bool runningAsSystem;
-        using (var identity = WindowsIdentity.GetCurrent())
-        {
-            runningAsSystem = identity.User == WellKnownSids.LocalSystem;
-        }
+        var runningAsSystem = Account.IsCurrentProcessSystem;
 
         var config = HopConfig.Load();
 

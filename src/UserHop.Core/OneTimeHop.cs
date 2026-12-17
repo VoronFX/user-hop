@@ -31,10 +31,10 @@ internal static class OneTimeHop
             throw new UserHopException(Authorization.Describe(denial, caller));
         }
 
-        var worker = Path.Combine(AppContext.BaseDirectory, "UserHop.exe");
+        var worker = Path.Combine(AppContext.BaseDirectory, HopConfig.WorkerFileName);
         if (!File.Exists(worker))
         {
-            throw new UserHopException($"UserHop.exe is missing from {AppContext.BaseDirectory}; it does the switch.");
+            throw new UserHopException($"{HopConfig.WorkerFileName} is missing from {AppContext.BaseDirectory}; it does the switch.");
         }
 
         return Elevation.Run(worker, $"{Verb} {target.Sid.Value}") switch

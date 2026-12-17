@@ -27,6 +27,15 @@ internal sealed record Account(SecurityIdentifier Sid, string Domain, string Nam
         }
     }
 
+    public static bool IsCurrentProcessSystem
+    {
+        get
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return identity.User == WellKnownSids.LocalSystem;
+        }
+    }
+
     public string QualifiedName => $@"{Domain}\{Name}";
 
     public static Account FromSid(SecurityIdentifier sid)

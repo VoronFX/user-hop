@@ -1,4 +1,3 @@
-using System.Security.Principal;
 using UserHop;
 
 internal static class Program
@@ -19,7 +18,7 @@ internal static class Program
                 AuditLog.Warning(AuditEvent.RequestDenied, $"Ignored a worker request with unexpected arguments: {string.Join(' ', args)}");
 
                 // As SYSTEM there's no visible desktop; a dialog would only hang the task.
-                if (!IsSystem())
+                if (!Account.IsCurrentProcessSystem)
                 {
                     Dialogs.Error("UserHop was started with unexpected arguments", "The request was ignored.");
                 }
@@ -116,10 +115,4 @@ internal static class Program
         [HopTask.RegisterVerb, ..] => "UserHop couldn't set up your hops",
         _ => "UserHop couldn't switch users",
     };
-
-    private static bool IsSystem()
-    {
-        using var identity = WindowsIdentity.GetCurrent();
-        return identity.User == WellKnownSids.LocalSystem;
-    }
 }
