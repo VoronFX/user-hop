@@ -34,6 +34,8 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 | `userhop password <user>` | The caller | Asks for and stores a new password |
 | `userhop status` | Anyone | Checks the installation; elevated, also checks each stored password |
 | `userhop hop <user> [--timing]` | The caller | Switches; shortcuts run `UserHop.exe hop <SID>` |
+| `userhop hotkey <user> <keys \| none>` | The caller | Sets the hotkey on the Start menu shortcut (also `add --hotkey`) |
+| `userhop hook <prehop \| posthop> <command \| none> [--to <user>]` | The caller | Commands run before or after a hop, unelevated: for every hop, or only for one target |
 | `userhop uninstall` | Admin | Removes all tasks (listed from Task Scheduler), settings, passwords, the event source and the caller's shortcuts |
 
 ### Hop flow
@@ -50,7 +52,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 |---|---|---|---|
 | Passwords | `HKLM\SOFTWARE\UserHop\Secrets\<caller SID>`, one value per target, DPAPI-encrypted with the target SID in the entropy: as the caller, or as SYSTEM for SYSTEM tasks | Administrators, SYSTEM | Administrators, SYSTEM; only the caller (or SYSTEM) can decrypt |
 | Machine config: install folder | `HKLM\SOFTWARE\UserHop` | Administrators | Users |
-| Shortcut record, hooks | `HKCU\Software\UserHop` | That user | That user |
+| Hop record: targets, hotkeys, per-target hooks (`Hops\<target SID>`); hooks for every hop; created shortcuts | `HKCU\Software\UserHop` | That user | That user |
 | Icons | `%LOCALAPPDATA%\UserHop\Icons` | That user | That user |
 
 ## 4. Security
@@ -99,7 +101,12 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
 2. **Setup experience:** shortcuts with round account-picture icons, `status`, hop timings, `install --add-to-path`. Done.
 3. **Password-based hops:** `add` / `remove`, tasks created on first `add`, no user list. Done.
 4. **SYSTEM tasks:** standard accounts can hop; admins can opt in with `--system` and back with `--as-me`. Tested live with an admin account switched to SYSTEM. Done; a real standard account is still to test (manual test 6).
-5. **Extras:** commands to manage hooks, shortcut hotkeys, jump list, a "toggle" shortcut for two-account setups.
+5. **Extras.** Done.
+   - Shortcut hotkeys (`add --hotkey`, `hotkey`), set on the Start menu shortcut, where Windows listens for them. The same keys in two accounts act as a toggle, so no separate toggle shortcut.
+   - `hook` command with hooks for every hop and per target.
+   - A "UserHop" Start shortcut with its own AppUserModelID: pinned, its jump list has a "Switch to" task per hop, and a click hops to the only target or shows a picker.
+   - An app icon, drawn by `build/draw-icon.ps1`.
+   - Tested live: hotkey, every-hop hook, jump list. The picker with several targets isn't tested yet (manual test 19).
 6. **Optional setup window** (WinUI 3, which supports NativeAOT).
 7. **Release prep:** version number, README, license, GitHub Actions workflows, security review, remaining manual tests.
 8. **Publish:** commit email and license decisions, public repo, first release, install on the second PC.

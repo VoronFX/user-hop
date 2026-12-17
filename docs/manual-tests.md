@@ -36,10 +36,12 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 15. Run A's task with an argument in the wrong format, through the Task Scheduler API: an "unexpected arguments" dialog appears and nothing else happens. Run C's SYSTEM task the same way: no dialog (session 0 has none), and event 1005 records it.
 16. From a Remote Desktop session of A, `UserHop.exe hop B` is refused as not at the console.
 
-## Hooks
+## Hotkeys, hooks and the jump list
 
-17. Set `HKCU\Software\UserHop\PreHop` to a command that writes a file and `PostHop` to another. Both run on a hop, without admin rights.
+17. As A: `userhop hotkey B Ctrl+Alt+H`. Pressing Ctrl+Alt+H switches to B. `userhop hotkey C Ctrl+Alt+H` refuses because the keys are taken; `userhop hotkey B none` removes them.
+18. `userhop hook prehop "<command writing a file>"` and `userhop hook posthop "<another>" --to B`: on a hop to B both run, without admin rights; on a hop to C only the PreHop one. `status` lists them; `... none` removes them.
+19. Pin "UserHop" from Start > UserHop. Its right-click menu lists a "Switch to" task per hop, with each target's picture. With one hop, a click switches directly; with two or more, a picker lists them and Cancel does nothing. After removing the last hop, the "UserHop" shortcut is gone.
 
 ## Uninstall
 
-18. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone, along with the current user's shortcuts. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it.
+20. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone, along with the current user's shortcuts. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it.
