@@ -5,17 +5,20 @@ namespace UserHop.Tests;
 
 public sealed class HelperFramesTests
 {
-    [Theory]
-    [InlineData((byte)HelperRequestKind.Prompt, "Enter the password of bob.", @"PC\bob", 1326)]
-    [InlineData((byte)HelperRequestKind.Information, "Password saved", "You can now switch to bob.", 0)]
-    [InlineData((byte)HelperRequestKind.Error, "UserHop couldn't switch users", "", 0)]
-    public void RoundTripsRequests(byte kind, string first, string second, int previousError)
-    {
-        var request = new HelperRequest((HelperRequestKind)kind, first, second, previousError);
-
-        Assert.True(HelperFrames.TryDecode(HelperFrames.Encode(request), out var decoded));
-        Assert.Equal(request, decoded);
-    }
+    [Fact]
+    public void RoundTripsRequests() =>
+        Assert.All(
+            new HelperRequest[]
+            {
+                new PasswordRequest("Enter the password of bob.", @"PC\bob", 1326),
+                new MessageRequest(IsError: false, "Password saved", "You can now switch to bob."),
+                new MessageRequest(IsError: true, "UserHop couldn't switch users", ""),
+            },
+            request =>
+            {
+                Assert.True(HelperFrames.TryDecode(HelperFrames.Encode(request), out var decoded));
+                Assert.Equal(request, decoded);
+            });
 
     [Theory]
     [MemberData(nameof(MalformedRequests))]
@@ -24,7 +27,7 @@ public sealed class HelperFramesTests
 
     public static TheoryData<byte[]> MalformedRequests()
     {
-        var valid = HelperFrames.Encode(new HelperRequest(HelperRequestKind.Prompt, "message", "user"));
+        var valid = HelperFrames.Encode(new PasswordRequest("message", "user", 0));
         var unknownKind = (byte[])valid.Clone();
         unknownKind[0] = 9;
         var negativeLength = (byte[])valid.Clone();

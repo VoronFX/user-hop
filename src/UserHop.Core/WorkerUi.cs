@@ -52,7 +52,7 @@ internal sealed unsafe class SessionHelperUi(string helperPath, uint sessionId) 
 {
     public SecretBuffer? PromptPassword(string message, Account account, int previousError)
     {
-        var response = Exchange(new HelperRequest(HelperRequestKind.Prompt, message, account.QualifiedName, previousError));
+        var response = Exchange(new PasswordRequest(message, account.QualifiedName, previousError));
         try
         {
             return HelperFrames.TryDecodePassword(response, out var password)
@@ -66,10 +66,10 @@ internal sealed unsafe class SessionHelperUi(string helperPath, uint sessionId) 
     }
 
     public void Information(string instruction, string content) =>
-        _ = Exchange(new HelperRequest(HelperRequestKind.Information, instruction, content));
+        _ = Exchange(new MessageRequest(IsError: false, instruction, content));
 
     public void Error(string instruction, string content) =>
-        _ = Exchange(new HelperRequest(HelperRequestKind.Error, instruction, content));
+        _ = Exchange(new MessageRequest(IsError: true, instruction, content));
 
     private byte[] Exchange(HelperRequest request)
     {
@@ -238,10 +238,10 @@ internal static class SessionHelper
             return 2;
         }
 
-        switch (request.Kind)
+        switch (request)
         {
-            case HelperRequestKind.Prompt:
-                using (var password = PasswordPrompt.Show(request.First, request.Second, request.PreviousError))
+            case PasswordRequest prompt:
+                using (var password = PasswordPrompt.Show(prompt.Message, prompt.UserName, prompt.PreviousError))
                 {
                     var response = HelperFrames.EncodePassword(password);
                     try
@@ -257,12 +257,12 @@ internal static class SessionHelper
 
                 break;
 
-            case HelperRequestKind.Information:
-                Dialogs.Information(request.First, request.Second);
+            case MessageRequest { IsError: true } error:
+                Dialogs.Error(error.Instruction, error.Content);
                 break;
 
-            default:
-                Dialogs.Error(request.First, request.Second);
+            case MessageRequest message:
+                Dialogs.Information(message.Instruction, message.Content);
                 break;
         }
 

@@ -5,37 +5,47 @@ using System.Text;
 
 namespace UserHop;
 
-internal enum HelperRequestKind : byte
-{
-    Prompt = 1,
-    Information = 2,
-    Error = 3,
-}
+internal abstract record HelperRequest;
 
-// Prompt: First is the message and Second the user name. Information and Error: First is the
-// instruction and Second the content.
-internal sealed record HelperRequest(HelperRequestKind Kind, string First, string Second, int PreviousError = 0);
+// Shows the Windows credential prompt for the user name; the answer is the password.
+internal sealed record PasswordRequest(string Message, string UserName, int PreviousError) : HelperRequest;
+
+internal sealed record MessageRequest(bool IsError, string Instruction, string Content) : HelperRequest;
 
 // The private exchange between a worker running as SYSTEM and the helper it starts in the caller's
 // session, over the helper's standard input and output, little-endian:
 //   request  = kind:1, previousError:4, firstChars:4, first:UTF-16, secondChars:4, second:UTF-16
+//              prompt (1): previousError, message, user name; information (2) or error (3): 0, instruction, content
 //   response = passwordChars:4 (-1 when cancelled), password:UTF-16
 internal static class HelperFrames
 {
     public const int MaxRequestLength = 64 * 1024;
     public const int MaxResponseLength = 4 + (Credentials.MaxPasswordLength * sizeof(char));
 
+    private enum Kind : byte
+    {
+        Prompt = 1,
+        Information = 2,
+        Error = 3,
+    }
+
     public static byte[] Encode(HelperRequest request)
     {
-        var first = Encoding.Unicode.GetBytes(request.First);
-        var second = Encoding.Unicode.GetBytes(request.Second);
+        var (kind, previousError, firstText, secondText) = request switch
+        {
+            PasswordRequest prompt => (Kind.Prompt, prompt.PreviousError, prompt.Message, prompt.UserName),
+            MessageRequest message => (message.IsError ? Kind.Error : Kind.Information, 0, message.Instruction, message.Content),
+            _ => throw new ArgumentOutOfRangeException(nameof(request)),
+        };
+        var first = Encoding.Unicode.GetBytes(firstText);
+        var second = Encoding.Unicode.GetBytes(secondText);
         var frame = new byte[1 + 4 + 4 + first.Length + 4 + second.Length];
-        frame[0] = (byte)request.Kind;
-        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(1), request.PreviousError);
-        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(5), request.First.Length);
+        frame[0] = (byte)kind;
+        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(1), previousError);
+        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(5), firstText.Length);
         first.CopyTo(frame, 9);
         var offset = 9 + first.Length;
-        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(offset), request.Second.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(offset), secondText.Length);
         second.CopyTo(frame, offset + 4);
         return frame;
     }
@@ -43,7 +53,7 @@ internal static class HelperFrames
     public static bool TryDecode(ReadOnlySpan<byte> frame, [NotNullWhen(true)] out HelperRequest? request)
     {
         request = null;
-        if (frame.Length is < 13 or > MaxRequestLength || !Enum.IsDefined((HelperRequestKind)frame[0]))
+        if (frame.Length is < 13 or > MaxRequestLength || !Enum.IsDefined((Kind)frame[0]))
         {
             return false;
         }
@@ -55,7 +65,11 @@ internal static class HelperFrames
             return false;
         }
 
-        request = new HelperRequest((HelperRequestKind)frame[0], first, second, previousError);
+        request = (Kind)frame[0] switch
+        {
+            Kind.Prompt => new PasswordRequest(first, second, previousError),
+            var kind => new MessageRequest(kind == Kind.Error, first, second),
+        };
         return true;
     }
 
