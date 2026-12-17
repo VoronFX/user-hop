@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <!-- Published as userhop.com next to UserHop.exe; see build/publish.ps1. -->
-    <AssemblyName>userhop</AssemblyName>
+    <AssemblyTitle>UserHop</AssemblyTitle>
     <ApplicationIcon>..\UserHop\UserHop.ico</ApplicationIcon>
     <PublishAot>true</PublishAot>
   </PropertyGroup>
@@ -11,6 +11,10 @@
   <ItemGroup>
     <!-- Load the exe's own imports (bcrypt, crypt32...) from System32 only, not from a download folder. -->
     <LinkerArg Include="/DEPENDENTLOADFLAG:0x800" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="UserHop.Tests" />
   </ItemGroup>
 
   <ItemGroup>

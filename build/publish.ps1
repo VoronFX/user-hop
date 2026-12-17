@@ -18,5 +18,5 @@ foreach ($project in 'UserHop', 'UserHop.Cli') {
 
 New-Item -ItemType Directory -Force $release | Out-Null
 Copy-Item (Join-Path $staging 'UserHop\UserHop.exe') (Join-Path $release 'UserHop.exe') -Force
-Copy-Item (Join-Path $staging 'UserHop.Cli\userhop.exe') (Join-Path $release 'userhop.com') -Force
+Copy-Item (Join-Path $staging 'UserHop.Cli\UserHop.Cli.exe') (Join-Path $release 'userhop.com') -Force
 Write-Host "Release folder: $release"

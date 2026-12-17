@@ -7,7 +7,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="UserHop" />
-    <InternalsVisibleTo Include="userhop" />
+    <InternalsVisibleTo Include="UserHop.Cli" />
     <InternalsVisibleTo Include="UserHop.Tests" />
   </ItemGroup>
 
