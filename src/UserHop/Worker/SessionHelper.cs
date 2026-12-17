@@ -2,7 +2,8 @@ using System.Security.Cryptography;
 
 namespace UserHop;
 
-// The helper side: "UserHop.exe ui", started by a SYSTEM worker in the caller's session.
+// The helper side: "UserHop.exe ui", started by the worker in the caller's session to show a password
+// prompt or a message.
 internal static class SessionHelper
 {
     public const string Verb = "ui";

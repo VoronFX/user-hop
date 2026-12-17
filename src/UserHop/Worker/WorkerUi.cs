@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
@@ -25,9 +26,18 @@ internal sealed class InSessionUi : IWorkerUi
     public SecretBuffer? PromptPassword(string message, Account account, int previousError) =>
         PasswordPrompt.Show(message, account.QualifiedName, previousError);
 
-    public void Information(string instruction, string content) => Dialogs.Information(instruction, content);
+    public void Information(string instruction, string content) => Show(new MessageRequest(IsError: false, instruction, content));
 
-    public void Error(string instruction, string content) => Dialogs.Error(instruction, content);
+    public void Error(string instruction, string content) => Show(new MessageRequest(IsError: true, instruction, content));
+
+    // From a separate "UserHop.exe ui", so the worker can end, and its task take the next request,
+    // while the message is still open.
+    private static void Show(MessageRequest request)
+    {
+        using var helper = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, SessionHelper.Verb) { RedirectStandardInput = true })!;
+        helper.StandardInput.BaseStream.Write(HelperFrames.Encode(request));
+        helper.StandardInput.Close();
+    }
 }
 
 // For a SYSTEM worker before it has found the caller's session on a screen: messages only go to the
@@ -46,8 +56,9 @@ internal sealed class LogOnlyUi : IWorkerUi
         AuditLog.Error(AuditEvent.HopFailed, $"{instruction}: {content} (not shown: the caller's session isn't on a screen)");
 }
 
-// Starts "UserHop.exe ui" in the caller's session as the caller, writes one request to its standard
-// input and reads the answer from its standard output. The pipes are anonymous and only this process
+// Starts "UserHop.exe ui" in the caller's session as the caller and writes one request to its standard
+// input; for a password, it reads the answer from the helper's standard output. Messages don't wait for
+// the helper, so the worker can end while they're open. The pipes are anonymous and only this process
 // and the helper hold their handles; nothing listens for connections.
 internal sealed unsafe class SessionHelperUi(string helperPath, uint sessionId) : IWorkerUi
 {
@@ -67,12 +78,12 @@ internal sealed unsafe class SessionHelperUi(string helperPath, uint sessionId) 
     }
 
     public void Information(string instruction, string content) =>
-        _ = Exchange(new MessageRequest(IsError: false, instruction, content));
+        _ = Exchange(new MessageRequest(IsError: false, instruction, content), awaitAnswer: false);
 
     public void Error(string instruction, string content) =>
-        _ = Exchange(new MessageRequest(IsError: true, instruction, content));
+        _ = Exchange(new MessageRequest(IsError: true, instruction, content), awaitAnswer: false);
 
-    private byte[] Exchange(HelperRequest request)
+    private byte[] Exchange(HelperRequest request, bool awaitAnswer = true)
     {
         if (!WTSQueryUserToken(sessionId, out var token))
         {
@@ -108,6 +119,11 @@ internal sealed unsafe class SessionHelperUi(string helperPath, uint sessionId) 
             {
                 inputWrite = 0;
                 input.Write(HelperFrames.Encode(request));
+            }
+
+            if (!awaitAnswer)
+            {
+                return [];
             }
 
             var buffer = new byte[HelperFrames.MaxResponseLength];
