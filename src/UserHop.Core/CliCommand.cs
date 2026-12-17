@@ -38,7 +38,7 @@ internal sealed record CliCommand(
                                               your stored passwords.
           userhop remove <user>               Delete the shortcut and stored password for <user>
           userhop status                      Check the installation (as administrator, also your stored passwords)
-          userhop hop <user> [--timing]       Switch to <user>, optionally printing how long each step took
+          userhop to <user> [--timing]        Switch to <user>, optionally printing how long each step took
           userhop password <user>             Update the stored password of <user>
           userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>
           userhop hook <prehop | posthop> <command | none> [--to <user>]
@@ -62,8 +62,8 @@ internal sealed record CliCommand(
             ["uninstall"] => new CliCommand(CliVerb.Uninstall),
             ["remove", var user] when IsUserName(user) => new CliCommand(CliVerb.Remove, user),
             ["status"] => new CliCommand(CliVerb.Status),
-            ["hop", var user] when IsUserName(user) => new CliCommand(CliVerb.Hop, user),
-            ["hop", var user, "--timing"] when IsUserName(user) => new CliCommand(CliVerb.Hop, user, Timing: true),
+            ["to", var user] when IsUserName(user) => new CliCommand(CliVerb.Hop, user),
+            ["to", var user, "--timing"] when IsUserName(user) => new CliCommand(CliVerb.Hop, user, Timing: true),
             ["password", var user] when IsUserName(user) => new CliCommand(CliVerb.Password, user),
             ["hook", var kind, var command] => ParseHook(kind, command, null, args),
             ["hook", var kind, var command, "--to", var user] when IsUserName(user) => ParseHook(kind, command, user, args),

@@ -32,7 +32,7 @@ Real hops can't run in automated tests: they switch the screen and need real pas
 
 ## Refusals
 
-14. `userhop hop A` as A: "You're already signed in as A."
+14. `userhop to A` as A: "You're already signed in as A."
 15. Run A's task with an argument in the wrong format, through the Task Scheduler API: an "unexpected arguments" dialog appears and nothing else happens. Run C's SYSTEM task the same way: no dialog (session 0 has none), and event 1005 records it.
 16. From a Remote Desktop session of A, `UserHop.exe hop B` is refused as not at the console.
 
