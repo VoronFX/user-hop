@@ -68,13 +68,19 @@ internal static class StatusReport
         var passwordCheck = !elevated ? PasswordCheck.None : taskKind == TaskKind.User ? PasswordCheck.Validate : PasswordCheck.StoredForSystem;
         foreach (var target in targets)
         {
-            output.WriteLine($"  {DescribeHop(caller, target, passwordCheck, stored.Contains(target), problems)}");
+            output.WriteLine($"  {DescribeHop(caller, target, elevated, passwordCheck, stored.Contains(target), problems)}");
         }
 
         if (!elevated && targets.Count > 0)
         {
             output.WriteLine();
             output.WriteLine("Run this from a terminal opened with 'Run as administrator' to also check the saved passwords.");
+        }
+
+        if (elevated && targets.Count > 0)
+        {
+            output.WriteLine();
+            output.WriteLine("Run this without administrator rights to also see the hotkeys.");
         }
 
         output.WriteLine();
@@ -102,7 +108,7 @@ internal static class StatusReport
         StoredForSystem,
     }
 
-    private static string DescribeHop(Account caller, SecurityIdentifier sid, PasswordCheck passwordCheck, bool isStored, List<string> problems)
+    private static string DescribeHop(Account caller, SecurityIdentifier sid, bool elevated, PasswordCheck passwordCheck, bool isStored, List<string> problems)
     {
         Account target;
         try
@@ -122,7 +128,8 @@ internal static class StatusReport
             ? "shortcut in Start"
             : $"no shortcut (run 'userhop add {target.Name}')";
         var parts = new List<string> { session, shortcut };
-        if (Shortcuts.GetHotkey(target.Sid) is { } hotkey)
+        // Elevated, this process shouldn't parse shortcut files that any program running as the user can write.
+        if (!elevated && Shortcuts.GetHotkey(target.Sid) is { } hotkey)
         {
             parts.Add($"hotkey {hotkey}");
         }
