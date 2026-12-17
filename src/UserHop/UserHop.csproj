@@ -8,6 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Load the exe's own imports (bcrypt, crypt32...) from System32 only, not from a download folder. -->
+    <LinkerArg Include="/DEPENDENTLOADFLAG:0x800" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\UserHop.Core\UserHop.Core.csproj" />
   </ItemGroup>
 
