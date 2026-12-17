@@ -11,6 +11,7 @@ internal enum CliVerb
     Hop,
     Password,
     Hotkey,
+    Hook,
 }
 
 internal sealed record CliCommand(
@@ -19,6 +20,8 @@ internal sealed record CliCommand(
     bool OnDesktop = false,
     TaskKind? TaskKind = null,
     Hotkey? Hotkey = null,
+    HookKind? HookKind = null,
+    string? Command = null,
     bool Timing = false,
     bool AddToPath = false)
 {
@@ -38,6 +41,9 @@ internal sealed record CliCommand(
           userhop hop <user> [--timing]       Switch to <user>, optionally printing how long each step took
           userhop password <user>             Update the stored password of <user>
           userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>
+          userhop hook <prehop | posthop> <command | none> [--to <user>]
+                                              Set or remove a command run before or after a hop, without admin
+                                              rights: for every hop, or with --to only for hops to <user>
           userhop help                        Show this help
         """;
 
@@ -59,6 +65,8 @@ internal sealed record CliCommand(
             ["hop", var user] when IsUserName(user) => new CliCommand(CliVerb.Hop, user),
             ["hop", var user, "--timing"] when IsUserName(user) => new CliCommand(CliVerb.Hop, user, Timing: true),
             ["password", var user] when IsUserName(user) => new CliCommand(CliVerb.Password, user),
+            ["hook", var kind, var command] => ParseHook(kind, command, null, args),
+            ["hook", var kind, var command, "--to", var user] when IsUserName(user) => ParseHook(kind, command, user, args),
             ["hotkey", var user, "none"] when IsUserName(user) => new CliCommand(CliVerb.Hotkey, user),
             ["hotkey", var user, var keys] when IsUserName(user) => new CliCommand(CliVerb.Hotkey, user, Hotkey: ParseHotkey(keys)),
             _ => throw Unexpected(args),
@@ -92,6 +100,19 @@ internal sealed record CliCommand(
         }
 
         return new CliCommand(CliVerb.Add, user, onDesktop, taskKind, hotkey);
+    }
+
+    private static CliCommand ParseHook(string kind, string command, string? user, string[] args)
+    {
+        HookKind? hookKind = kind switch
+        {
+            "prehop" => UserHop.HookKind.PreHop,
+            "posthop" => UserHop.HookKind.PostHop,
+            _ => null,
+        };
+        return hookKind is null || string.IsNullOrWhiteSpace(command)
+            ? throw Unexpected(args)
+            : new CliCommand(CliVerb.Hook, user, HookKind: hookKind, Command: command == "none" ? null : command);
     }
 
     private static Hotkey ParseHotkey(string keys) =>

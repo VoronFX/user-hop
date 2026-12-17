@@ -34,6 +34,9 @@ internal static class Program
                     }
 
                     break;
+                case CliVerb.Hook:
+                    Hops.SetHook(command.HookKind!.Value, command.Command, command.User, Console.Out);
+                    break;
                 case CliVerb.Hotkey:
                     Hops.SetHotkey(command.User!, command.Hotkey, Console.Out);
                     break;

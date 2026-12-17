@@ -42,6 +42,20 @@ public sealed class CliCommandTests
     }
 
     [Theory]
+    [InlineData(HookKind.PreHop, "taskkill /im app.exe", null, "hook", "prehop", "taskkill /im app.exe")]
+    [InlineData(HookKind.PostHop, null, null, "hook", "posthop", "none")]
+    [InlineData(HookKind.PreHop, "pause-music.cmd", "bob", "hook", "prehop", "pause-music.cmd", "--to", "bob")]
+    internal void ParsesHooks(HookKind kind, string? command, string? user, params string[] args)
+    {
+        var parsed = CliCommand.Parse(args);
+
+        Assert.Equal(CliVerb.Hook, parsed.Verb);
+        Assert.Equal(kind, parsed.HookKind);
+        Assert.Equal(command, parsed.Command);
+        Assert.Equal(user, parsed.User);
+    }
+
+    [Theory]
     [InlineData(0x0631, "add", "bob", "--hotkey", "Ctrl+Alt+1")]
     [InlineData(0x0631, "add", "bob", "--desktop", "--hotkey", "ctrl+alt+1", "--system")]
     [InlineData(0x0648, "hotkey", "bob", "Ctrl+Alt+H")]
@@ -64,6 +78,12 @@ public sealed class CliCommandTests
     [InlineData("add", "bob", "--hotkey", "Ctrl+Alt+1", "--hotkey", "Ctrl+Alt+2")]
     [InlineData("hotkey", "bob")]
     [InlineData("hotkey", "bob", "Shift+H")]
+    [InlineData("hook", "prehop")]
+    [InlineData("hook", "PreHop", "x")]
+    [InlineData("hook", "before", "x")]
+    [InlineData("hook", "prehop", " ")]
+    [InlineData("hook", "prehop", "x", "--to")]
+    [InlineData("hook", "prehop", "x", "--for", "bob")]
     [InlineData("remove")]
     [InlineData("hop")]
     [InlineData("hop", "alice", "bob")]

@@ -68,6 +68,18 @@ internal static class Hops
         DescribeHotkey(target, output);
     }
 
+    // A null target means the hook for every hop; a null command removes the hook.
+    public static void SetHook(HookKind kind, string? command, string? targetNameOrSid, TextWriter output)
+    {
+        _ = HopConfig.LoadInstalled();
+        var target = targetNameOrSid is null ? null : RequireHop(targetNameOrSid);
+        HopRecords.SetHook(target?.Sid, kind, command);
+        var scope = target is null ? "every hop" : $"hops to {target.Name}";
+        output.WriteLine(command is null
+            ? $"Removed the {kind} command for {scope}."
+            : $"The {kind} command for {scope} is now: {command}");
+    }
+
     public static Account RequireHop(string targetNameOrSid)
     {
         var target = Account.Resolve(targetNameOrSid);

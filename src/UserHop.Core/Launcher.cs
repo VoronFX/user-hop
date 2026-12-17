@@ -24,7 +24,7 @@ internal static class Launcher
 
         if (operation == WorkerOperation.Hop)
         {
-            Hooks.RunPreHop();
+            Hooks.RunPreHop(target.Sid);
             timer.Mark("PreHop hook");
         }
 
@@ -46,7 +46,7 @@ internal static class Launcher
 
         if (operation == WorkerOperation.Hop)
         {
-            Hooks.StartPostHop();
+            Hooks.StartPostHop(target.Sid);
         }
 
         return timer;

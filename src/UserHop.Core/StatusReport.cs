@@ -47,6 +47,14 @@ internal static class StatusReport
             problems.Add("Windows Hello sign-in is required for Microsoft accounts on this PC, so their passwords may not work for switching. Turn off 'Only allow Windows Hello sign-in' in Settings > Accounts > Sign-in options.");
         }
 
+        foreach (var hookKind in new[] { HookKind.PreHop, HookKind.PostHop })
+        {
+            if (HopRecords.GetHook(null, hookKind) is { } command)
+            {
+                output.WriteLine($"{hookKind} command for every hop: {command}");
+            }
+        }
+
         output.WriteLine();
         output.WriteLine("Your hops:");
         var stored = elevated ? SecretStore.ListTargets(caller.Sid) : [];
@@ -116,6 +124,14 @@ internal static class StatusReport
         if (HopRecords.GetHotkey(target.Sid) is { } hotkey)
         {
             parts.Add($"hotkey {hotkey}");
+        }
+
+        foreach (var kind in new[] { HookKind.PreHop, HookKind.PostHop })
+        {
+            if (HopRecords.GetHook(target.Sid, kind) is { } command)
+            {
+                parts.Add($"{kind}: {command}");
+            }
         }
 
         if (passwordCheck != PasswordCheck.None)
