@@ -1,21 +1,15 @@
-﻿using Microsoft.Extensions.Configuration;
-using UserSwitcher;
+﻿using UserSwitcher;
 
 try
 {
-    var arguments = new ConfigurationBuilder().AddCommandLine(args).Build().Get<Arguments>();
-    if (arguments?.PasswordFile is null)
+    var options = Options.Parse(args);
+    if (options.Password is not null)
     {
-        throw new ArgumentException($"--{nameof(Arguments.PasswordFile)} is required.");
-    }
-
-    if (arguments.Password is not null)
-    {
-        PasswordStore.Write(arguments.PasswordFile, arguments.Password);
+        PasswordStore.Write(options.PasswordFile, options.Password);
     }
     else
     {
-        SwitchTo(arguments.PasswordFile, arguments.SessionId);
+        SwitchTo(options.PasswordFile, options.SessionId);
     }
 
     return 0;
@@ -40,11 +34,4 @@ static void SwitchTo(string passwordFile, int? sessionId)
         // The target user isn't signed in, so leave the console at the sign-in screen for them.
         Sessions.DisconnectCurrent();
     }
-}
-
-internal sealed class Arguments
-{
-    public int? SessionId { get; set; }
-    public string? PasswordFile { get; set; }
-    public string? Password { get; set; }
 }
