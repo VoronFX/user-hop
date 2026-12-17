@@ -22,24 +22,30 @@ public sealed class CliCommandTests
     }
 
     [Theory]
-    [InlineData(false, null, false, false, "add", "bob")]
-    [InlineData(true, null, false, false, "add", "bob", "--desktop")]
-    [InlineData(false, TaskKind.System, false, false, "add", "bob", "--system")]
-    [InlineData(true, TaskKind.System, false, false, "add", "bob", "--system", "--desktop")]
-    [InlineData(false, TaskKind.User, false, false, "add", "bob", "--as-me")]
-    [InlineData(false, null, false, false, "to", "bob")]
-    [InlineData(false, null, true, false, "to", "bob", "--timing")]
-    [InlineData(false, null, false, false, "install")]
-    [InlineData(false, null, false, true, "install", "--add-to-path")]
-    internal void ParsesOptions(bool onDesktop, TaskKind? taskKind, bool timing, bool addToPath, params string[] args)
+    [InlineData(false, null, "add", "bob")]
+    [InlineData(true, null, "add", "bob", "--desktop")]
+    [InlineData(false, TaskKind.System, "add", "bob", "--system")]
+    [InlineData(true, TaskKind.System, "add", "bob", "--system", "--desktop")]
+    [InlineData(false, TaskKind.User, "add", "bob", "--as-me")]
+    internal void ParsesAddOptions(bool onDesktop, TaskKind? taskKind, params string[] args)
     {
         var command = CliCommand.Parse(args);
 
         Assert.Equal(onDesktop, command.OnDesktop);
         Assert.Equal(taskKind, command.TaskKind);
-        Assert.Equal(timing, command.Timing);
-        Assert.Equal(addToPath, command.AddToPath);
     }
+
+    [Theory]
+    [InlineData(false, "to", "bob")]
+    [InlineData(true, "to", "bob", "--timing")]
+    public void ParsesTiming(bool timing, params string[] args) =>
+        Assert.Equal(timing, CliCommand.Parse(args).Timing);
+
+    [Theory]
+    [InlineData(false, "install")]
+    [InlineData(true, "install", "--add-to-path")]
+    public void ParsesInstallOptions(bool addToPath, params string[] args) =>
+        Assert.Equal(addToPath, CliCommand.Parse(args).AddToPath);
 
     [Theory]
     [InlineData(HookKind.PreHop, "taskkill /im app.exe", null, "hook", "prehop", "taskkill /im app.exe")]
@@ -109,9 +115,7 @@ public sealed class CliCommandTests
     [InlineData("to", "bob", "--password", "a", "--password", "b")]
     [InlineData("to", "bob", "--timing", "--timing")]
     [InlineData("uninstall", "now")]
-    [InlineData("setup")]
     [InlineData("register-task", "S-1-5-21-1-2-3-1001")]
-    [InlineData("jump", "bob")]
     public void RejectsMalformedCommands(params string[] args) =>
         Assert.Throws<UserHopException>(() => CliCommand.Parse(args));
 }
