@@ -8,7 +8,6 @@ internal static unsafe class PasswordPrompt
 {
     private const int MaxUserName = 514;
     private const int MaxDomainName = 338;
-    private const int MaxPassword = 512;
 
     // Shows the standard Windows credential dialog with the user name filled in. Returns null if
     // the user cancels. previousError, when not 0, makes the dialog explain why it asks again.
@@ -71,8 +70,8 @@ internal static unsafe class PasswordPrompt
         var domainName = stackalloc char[MaxDomainName];
         var userNameLength = MaxUserName;
         var domainNameLength = MaxDomainName;
-        var passwordLength = MaxPassword;
-        var password = new SecretBuffer(MaxPassword);
+        var passwordLength = Credentials.MaxPasswordLength;
+        var password = new SecretBuffer(Credentials.MaxPasswordLength);
         if (!CredUnPackAuthenticationBuffer(
             0, (void*)buffer, size, userName, ref userNameLength, domainName, ref domainNameLength, password.Pointer, ref passwordLength))
         {

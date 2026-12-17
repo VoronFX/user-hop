@@ -23,8 +23,7 @@ internal sealed record HelperRequest(HelperRequestKind Kind, string First, strin
 internal static class HelperFrames
 {
     public const int MaxRequestLength = 64 * 1024;
-    public const int MaxPasswordLength = 512;
-    public const int MaxResponseLength = 4 + (MaxPasswordLength * sizeof(char));
+    public const int MaxResponseLength = 4 + (Credentials.MaxPasswordLength * sizeof(char));
 
     public static byte[] Encode(HelperRequest request)
     {
@@ -70,7 +69,7 @@ internal static class HelperFrames
             return cancelled;
         }
 
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(password.Length, MaxPasswordLength);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(password.Length, Credentials.MaxPasswordLength);
         var bytes = MemoryMarshal.AsBytes(password.Chars);
         var frame = new byte[4 + bytes.Length];
         BinaryPrimitives.WriteInt32LittleEndian(frame, password.Length);
@@ -93,7 +92,7 @@ internal static class HelperFrames
             return frame.Length == 4;
         }
 
-        if (length is < 0 or > MaxPasswordLength || frame.Length != 4 + (length * sizeof(char)))
+        if (length is < 0 or > Credentials.MaxPasswordLength || frame.Length != 4 + (length * sizeof(char)))
         {
             return false;
         }

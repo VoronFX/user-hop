@@ -19,8 +19,6 @@ internal static class OneTimeHop
 {
     public const string Verb = "once";
 
-    private const int MaxPasswordAttempts = 3;
-
     // Without admin rights: UserHop.exe next to this program runs elevated and asks for
     // the password itself, so the password never crosses the elevation boundary.
     public static OneTimeResult RunElevated(Account target)
@@ -105,7 +103,7 @@ internal static class OneTimeHop
     private static int? PromptAndSwitch(Account target, int sessionId, uint destinationSessionId)
     {
         var error = 0;
-        for (var attempt = 0; attempt < MaxPasswordAttempts; attempt++)
+        for (var attempt = 0; attempt < Credentials.MaxAttempts; attempt++)
         {
             using var password = PasswordPrompt.Show(
                 $"Enter the password of {target}. UserHop switches this once and doesn't save it.", target.QualifiedName, error);

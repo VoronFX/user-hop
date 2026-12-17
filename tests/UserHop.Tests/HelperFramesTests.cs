@@ -78,7 +78,7 @@ public sealed class HelperFramesTests
         Password(2, "a"),
         Password(1, "ab"),
         Password(3, "a\0b"),
-        Password(HelperFrames.MaxPasswordLength + 1, new string('a', HelperFrames.MaxPasswordLength + 1)),
+        Password(Credentials.MaxPasswordLength + 1, new string('a', Credentials.MaxPasswordLength + 1)),
     };
 
     private static byte[] Password(int declaredLength, string value)

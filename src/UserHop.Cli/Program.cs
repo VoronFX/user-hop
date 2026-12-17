@@ -128,7 +128,7 @@ internal static class Program
     // rather than as a string.
     private static SecretBuffer ReadPassword(Account target)
     {
-        const int MaxLength = 512;
+        const int MaxLength = Credentials.MaxPasswordLength;
         var secret = new SecretBuffer(MaxLength);
         var length = 0;
         try

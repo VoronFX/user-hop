@@ -10,8 +10,6 @@ namespace UserHop;
 // the request only names the target.
 internal static class Worker
 {
-    private const int MaxPasswordAttempts = 3;
-
     private enum PasswordReason
     {
         Missing,
@@ -235,7 +233,7 @@ internal static class Worker
         };
 
         var previousError = 0;
-        for (var attempt = 0; attempt < MaxPasswordAttempts; attempt++)
+        for (var attempt = 0; attempt < Credentials.MaxAttempts; attempt++)
         {
             var password = ui.PromptPassword(message, target, previousError);
             if (password is null)
@@ -260,7 +258,7 @@ internal static class Worker
             }
         }
 
-        throw new UserHopException($"The password of {target} was rejected {MaxPasswordAttempts} times. Try again later.");
+        throw new UserHopException($"The password of {target} was rejected {Credentials.MaxAttempts} times. Try again later.");
     }
 
     private static void ShowError(IWorkerUi ui, WorkerOperation operation, string message)
