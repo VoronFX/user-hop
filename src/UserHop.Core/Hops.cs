@@ -35,7 +35,7 @@ internal static class Hops
         HopTask.EnsureRegistered(caller, config, taskKind, output);
 
         HopRecords.Add(target.Sid);
-        var shortcut = Shortcuts.Create(target, config, onDesktop, hotkey ?? Shortcuts.GetHotkey(target));
+        var shortcut = Shortcuts.Create(target, config, onDesktop, hotkey ?? Shortcuts.GetHotkey(target.Sid));
         UpdateJumpList(config, output);
         return shortcut;
     }
@@ -46,7 +46,7 @@ internal static class Hops
         var caller = Account.Current;
         var target = Account.Resolve(targetNameOrSid);
 
-        var removedShortcut = Shortcuts.Remove(target);
+        var removedShortcut = Shortcuts.Remove(target.Sid);
         HopRecords.Remove(target.Sid);
         UpdateJumpList(config, output);
         if (HopTask.GetKind(caller) is not null)
@@ -114,7 +114,7 @@ internal static class Hops
     {
         foreach (var other in HopRecords.ListAccounts().Where(account => account.Sid != target.Sid))
         {
-            if (Shortcuts.GetHotkey(other) == hotkey)
+            if (Shortcuts.GetHotkey(other.Sid) == hotkey)
             {
                 throw new UserHopException($"{hotkey} already switches to {other.Name}.");
             }
@@ -122,7 +122,7 @@ internal static class Hops
     }
 
     private static void DescribeHotkey(Account target, TextWriter output) =>
-        output.WriteLine(Shortcuts.GetHotkey(target) is { } hotkey
+        output.WriteLine(Shortcuts.GetHotkey(target.Sid) is { } hotkey
             ? $"Press {hotkey} to switch to {target.Name}. It works once Windows has seen the shortcut in Start, usually right away; if another app uses the same keys, that app wins."
             : $"No hotkey for {target.Name}. Set one with 'userhop hotkey {target.Name} Ctrl+Alt+<key>'.");
 }

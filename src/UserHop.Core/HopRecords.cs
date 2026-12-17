@@ -9,13 +9,14 @@ internal enum HookKind
     PostHop,
 }
 
-// The caller's own list of hops, in HKCU: one subkey per target, holding that hop's hooks.
-// Hooks that run for every hop are values on the parent key. Nothing here is secret; the passwords
-// live in the admin-only store.
+// The caller's own list of hops, in HKCU: one subkey per target, holding that hop's hooks and its
+// shortcut's file name. Hooks that run for every hop are values on the parent key. Nothing here is
+// secret; the passwords live in the admin-only store.
 internal static class HopRecords
 {
     private const string RootPath = @"Software\UserHop";
     private const string HopsPath = RootPath + @"\Hops";
+    private const string ShortcutValueName = "Shortcut";
 
     public static IReadOnlyList<SecurityIdentifier> List()
     {
@@ -33,6 +34,12 @@ internal static class HopRecords
 
     public static void Remove(SecurityIdentifier target) =>
         Registry.CurrentUser.DeleteSubKeyTree(HopPath(target), throwOnMissingSubKey: false);
+
+    public static void RemoveAll() => Registry.CurrentUser.DeleteSubKeyTree(RootPath, throwOnMissingSubKey: false);
+
+    public static string? GetShortcut(SecurityIdentifier target) => Read(HopPath(target), ShortcutValueName);
+
+    public static void SetShortcut(SecurityIdentifier target, string fileName) => Write(HopPath(target), ShortcutValueName, fileName);
 
     // A null target means the hooks that run for every hop.
     public static string? GetHook(SecurityIdentifier? target, HookKind kind) =>
@@ -61,5 +68,4 @@ internal static class HopRecords
             key.SetValue(name, value);
         }
     }
-
 }

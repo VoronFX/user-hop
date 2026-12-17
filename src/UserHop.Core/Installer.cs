@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
@@ -53,11 +54,8 @@ internal static class Installer
         HopConfig.Delete();
         UninstallEntry.Delete();
         AuditLog.Unregister();
-        JumpList.Delete();
         Shortcuts.RemoveAppShortcut();
-        Shortcuts.RemoveAll();
-        output.WriteLine("Removed the scheduled tasks, settings, saved passwords and your shortcuts.");
-        output.WriteLine("Other users can delete their shortcuts from Start > UserHop.");
+        output.WriteLine("Removed the scheduled tasks, settings and saved passwords.");
 
         var installDirectory = config?.InstallDirectory ?? HopConfig.DefaultInstallDirectory;
         if (PathVariable.RemoveFromMachine(installDirectory))
@@ -72,6 +70,24 @@ internal static class Installer
         else
         {
             output.WriteLine($"Deleted {installDirectory}.");
+        }
+
+        RemoveOwnHops(output);
+    }
+
+    // Last, because UserHop is already gone without it. Other accounts' hops are out of reach.
+    private static void RemoveOwnHops(TextWriter output)
+    {
+        try
+        {
+            JumpList.Delete();
+            Shortcuts.RemoveAll();
+            HopRecords.RemoveAll();
+            output.WriteLine("Removed your hops and their shortcuts. Other accounts can delete theirs from Start > UserHop.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or COMException)
+        {
+            output.WriteLine($"Couldn't remove all your hop shortcuts: {e.Message}");
         }
     }
 

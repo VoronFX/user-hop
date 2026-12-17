@@ -1,21 +1,23 @@
 using System.Runtime.InteropServices;
-using Microsoft.Win32;
+using System.Security.Principal;
 using UserHop.Native;
 
 namespace UserHop;
 
 internal sealed record CreatedShortcut(Account Target, IReadOnlyList<string> Paths, bool HasAccountPicture);
 
-// Per-user "Switch to <user>" shortcuts. The paths UserHop created are recorded in HKCU, so
-// cleanup deletes only those and never a shortcut the user made.
+// Per-user "Switch to <user>" shortcuts: one in Start > UserHop, optionally a copy on the desktop.
+// Each hop records its shortcut's file name, so a renamed account's shortcut is still found. Elevated
+// uninstall deletes by that record, which any program running as the user can edit, so only a
+// "Switch to *.lnk" name inside the two shortcut folders is ever used.
 internal static class Shortcuts
 {
-    private const string KeyPath = @"Software\UserHop";
-    private const string CreatedValueName = "Shortcuts";
+    private const string FileNamePrefix = "Switch to ";
+    private const string FileNameExtension = ".lnk";
     private const string AppShortcutFileName = "UserHop.lnk";
     private const uint StgmRead = 0;
 
-    public static string StartMenuFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "UserHop");
+    private static string StartMenuFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "UserHop");
 
     private static string CommonStartMenuFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "UserHop");
 
@@ -24,49 +26,57 @@ internal static class Shortcuts
 
     private static string DesktopFolder => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
 
-    public static string FileName(Account target) => $"Switch to {target.Name}.lnk";
-
-    // Creates or rewrites the target's shortcuts. A desktop copy made earlier is kept. The hotkey goes
-    // only on the Start menu copy, so two shortcuts never compete for the same keys.
+    // Creates or rewrites the target's shortcuts, renaming them if the account was renamed. A desktop
+    // copy made earlier is kept. The hotkey goes only on the Start menu copy, so two shortcuts never
+    // compete for the same keys.
     public static CreatedShortcut Create(Account target, HopConfig config, bool onDesktop, Hotkey? hotkey)
     {
+        var fileName = $"{FileNamePrefix}{target.Name}{FileNameExtension}";
+        var previous = RecordedFileName(target.Sid);
+        onDesktop |= previous is not null && File.Exists(Path.Combine(DesktopFolder, previous));
+        if (previous is not null && previous != fileName)
+        {
+            DeleteCopies(previous);
+        }
+
         var icon = CreateIcon(target);
-        var desktopCopy = Path.Combine(DesktopFolder, FileName(target));
-        var startMenuCopy = Path.Combine(StartMenuFolder, FileName(target));
-        var paths = onDesktop || ReadRecord().Contains(desktopCopy, StringComparer.OrdinalIgnoreCase) && File.Exists(desktopCopy)
-            ? new List<string> { startMenuCopy, desktopCopy }
-            : [startMenuCopy];
+        var startMenuCopy = Path.Combine(StartMenuFolder, fileName);
+        List<string> paths = onDesktop ? [startMenuCopy, Path.Combine(DesktopFolder, fileName)] : [startMenuCopy];
         foreach (var path in paths)
         {
             _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             Save(path, target, config, icon, path == startMenuCopy ? hotkey : null);
         }
 
-        WriteRecord(ReadRecord().Union(paths, StringComparer.OrdinalIgnoreCase));
+        HopRecords.SetShortcut(target.Sid, fileName);
         return new CreatedShortcut(target, paths, icon is not null);
     }
 
     // Returns true if any shortcut to the target was deleted.
-    public static bool Remove(Account target)
+    public static bool Remove(SecurityIdentifier target)
     {
-        var record = ReadRecord();
-        var removed = record.Where(path => string.Equals(Path.GetFileName(path), FileName(target), StringComparison.OrdinalIgnoreCase)).ToList();
-        foreach (var path in removed)
-        {
-            File.Delete(path);
-        }
-
-        WriteRecord(record.Except(removed, StringComparer.OrdinalIgnoreCase));
-        File.Delete(Path.Combine(IconFolder, $"{target.Sid.Value}.ico"));
+        var removed = RecordedFileName(target) is { } fileName && DeleteCopies(fileName);
+        DeleteFile(IconPath(target));
         DeleteEmptyFolders();
-        return removed.Count > 0;
+        return removed;
     }
+
+    public static bool Exists(SecurityIdentifier target) =>
+        RecordedFileName(target) is { } fileName && File.Exists(Path.Combine(StartMenuFolder, fileName));
+
+    public static bool HasDesktopCopy(SecurityIdentifier target) =>
+        RecordedFileName(target) is { } fileName && File.Exists(Path.Combine(DesktopFolder, fileName));
 
     // The hotkey lives only on the shortcut, so a key changed in the shortcut's Properties counts too.
     // Explorer also honors one set on the desktop copy.
-    public static Hotkey? GetHotkey(Account target)
+    public static Hotkey? GetHotkey(SecurityIdentifier target)
     {
-        foreach (var path in new[] { Path.Combine(StartMenuFolder, FileName(target)), Path.Combine(DesktopFolder, FileName(target)) })
+        if (RecordedFileName(target) is not { } fileName)
+        {
+            return null;
+        }
+
+        foreach (var path in new[] { Path.Combine(StartMenuFolder, fileName), Path.Combine(DesktopFolder, fileName) })
         {
             if (File.Exists(path))
             {
@@ -86,12 +96,10 @@ internal static class Shortcuts
     // An item for the jump list: switches to the target, with their account picture when there is one.
     public static IShellLinkW CreateHopLink(Account target, HopConfig config)
     {
-        var icon = Path.Combine(IconFolder, $"{target.Sid.Value}.ico");
+        var icon = IconPath(target.Sid);
         return CreateLink(
             config, $"hop {target.Sid.Value}", $"Switch to {target.Name} with UserHop", File.Exists(icon) ? icon : null, appUserModelId: null, title: $"Switch to {target.Name}");
     }
-
-    public static bool HasDesktopCopy(Account target) => File.Exists(Path.Combine(DesktopFolder, FileName(target)));
 
     // The "UserHop" shortcut in every account's Start, made by install: it opens the setup window, and
     // pinned, its right-click menu lists the account's own hops.
@@ -104,18 +112,18 @@ internal static class Shortcuts
 
     public static void RemoveAppShortcut()
     {
-        File.Delete(Path.Combine(CommonStartMenuFolder, AppShortcutFileName));
+        DeleteFile(Path.Combine(CommonStartMenuFolder, AppShortcutFileName));
         DeleteFolderIfEmpty(CommonStartMenuFolder);
     }
 
+    // The current account's hop shortcuts and icons.
     public static void RemoveAll()
     {
-        foreach (var path in ReadRecord())
+        foreach (var target in HopRecords.List())
         {
-            File.Delete(path);
+            _ = Remove(target);
         }
 
-        WriteRecord([]);
         if (Directory.Exists(IconFolder))
         {
             foreach (var icon in Directory.EnumerateFiles(IconFolder, "S-1-*.ico"))
@@ -127,24 +135,35 @@ internal static class Shortcuts
         DeleteEmptyFolders();
     }
 
-    private static string[] ReadRecord()
+    public static bool IsHopShortcutFileName(string name) =>
+        name.StartsWith(FileNamePrefix, StringComparison.Ordinal)
+        && name.EndsWith(FileNameExtension, StringComparison.OrdinalIgnoreCase)
+        && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+
+    private static string? RecordedFileName(SecurityIdentifier target) =>
+        HopRecords.GetShortcut(target) is { } name && IsHopShortcutFileName(name) ? name : null;
+
+    private static bool DeleteCopies(string fileName)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(KeyPath);
-        return key?.GetValue(CreatedValueName) as string[] ?? [];
+        var deleted = false;
+        foreach (var path in new[] { Path.Combine(StartMenuFolder, fileName), Path.Combine(DesktopFolder, fileName) })
+        {
+            deleted |= DeleteFile(path);
+        }
+
+        return deleted;
     }
 
-    private static void WriteRecord(IEnumerable<string> paths)
+    // Unlike File.Delete, doesn't throw when the folder is gone too.
+    private static bool DeleteFile(string path)
     {
-        var values = paths.ToArray();
-        using var key = Registry.CurrentUser.CreateSubKey(KeyPath);
-        if (values.Length == 0)
+        if (!File.Exists(path))
         {
-            key.DeleteValue(CreatedValueName, throwOnMissingValue: false);
+            return false;
         }
-        else
-        {
-            key.SetValue(CreatedValueName, values, RegistryValueKind.MultiString);
-        }
+
+        File.Delete(path);
+        return true;
     }
 
     private static void DeleteEmptyFolders()
@@ -154,6 +173,8 @@ internal static class Shortcuts
         DeleteFolderIfEmpty(Path.GetDirectoryName(IconFolder)!);
     }
 
+    private static string IconPath(SecurityIdentifier target) => Path.Combine(IconFolder, $"{target.Value}.ico");
+
     private static string? CreateIcon(Account target)
     {
         if (AccountPicture.FindFile(target.Sid) is not { } picture)
@@ -162,7 +183,7 @@ internal static class Shortcuts
         }
 
         _ = Directory.CreateDirectory(IconFolder);
-        var path = Path.Combine(IconFolder, $"{target.Sid.Value}.ico");
+        var path = IconPath(target.Sid);
         File.WriteAllBytes(path, IconRenderer.FromImageFile(picture));
         return path;
     }

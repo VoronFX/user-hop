@@ -118,11 +118,11 @@ internal static class StatusReport
         var session = Sessions.FindSessionOf(target) is { } sessionId
             ? sessionId == Sessions.ConsoleSessionId ? "signed in, on screen" : "signed in"
             : "signed out";
-        var shortcut = File.Exists(Path.Combine(Shortcuts.StartMenuFolder, Shortcuts.FileName(target)))
+        var shortcut = Shortcuts.Exists(target.Sid)
             ? "shortcut in Start"
             : $"no shortcut (run 'userhop add {target.Name}')";
         var parts = new List<string> { session, shortcut };
-        if (Shortcuts.GetHotkey(target) is { } hotkey)
+        if (Shortcuts.GetHotkey(target.Sid) is { } hotkey)
         {
             parts.Add($"hotkey {hotkey}");
         }

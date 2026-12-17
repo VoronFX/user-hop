@@ -171,11 +171,11 @@ internal static class SetupWindow
         {
             new($"Change the saved password\nAfter {target.Name}'s password changes, or if switching asks for it", _ => RequestPassword(target)),
         };
-        if (!Shortcuts.HasDesktopCopy(target))
+        if (!Shortcuts.HasDesktopCopy(target.Sid))
         {
             buttons.Add(new("Put a shortcut on the desktop", choice =>
             {
-                _ = Shortcuts.Create(target, config, onDesktop: true, Shortcuts.GetHotkey(target));
+                _ = Shortcuts.Create(target, config, onDesktop: true, Shortcuts.GetHotkey(target.Sid));
                 return Change(config, target);
             }));
         }
@@ -184,7 +184,7 @@ internal static class SetupWindow
         return new WizardPage
         {
             Instruction = $"Your hop to {target.Name}",
-            Content = Shortcuts.GetHotkey(target) is { } hotkey
+            Content = Shortcuts.GetHotkey(target.Sid) is { } hotkey
                 ? $"Hotkey: {hotkey}. To change it, open the shortcut's Properties."
                 : "No hotkey. To set one, open the shortcut's Properties in Start > UserHop.",
             CommandLinks = true,
@@ -238,7 +238,7 @@ internal static class SetupWindow
     private static string Describe(Account target)
     {
         var parts = new List<string> { Sessions.FindSessionOf(target) is null ? "signed out: opens the sign-in screen" : "signed in" };
-        if (Shortcuts.GetHotkey(target) is { } hotkey)
+        if (Shortcuts.GetHotkey(target.Sid) is { } hotkey)
         {
             parts.Add(hotkey.ToString());
         }
