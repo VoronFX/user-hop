@@ -13,17 +13,18 @@ internal enum CliVerb
 }
 
 internal sealed record CliCommand(
-    CliVerb Verb, string? User = null, bool OnDesktop = false, bool RunAsSystem = false, bool Timing = false, bool AddToPath = false)
+    CliVerb Verb, string? User = null, bool OnDesktop = false, TaskKind? TaskKind = null, bool Timing = false, bool AddToPath = false)
 {
     public const string Usage = """
         Usage:
           userhop install [--add-to-path]     Install UserHop on this PC (run as administrator).
                                               --add-to-path lets you type 'userhop' in any new terminal.
           userhop uninstall                   Remove UserHop, its tasks and stored passwords (run as administrator)
-          userhop add <user> [--desktop] [--system]
+          userhop add <user> [--desktop] [--system | --as-me]
                                               Set up a hop to <user>: creates the shortcut and asks for their password.
-                                              --system makes your hop task run as SYSTEM instead of as you;
-                                              standard accounts always use SYSTEM.
+                                              --system makes your hop task run as SYSTEM, --as-me as you (admins only;
+                                              the default). Standard accounts always use SYSTEM. Changing it clears
+                                              your stored passwords.
           userhop remove <user>               Delete the shortcut and stored password for <user>
           userhop status                      Check the installation (as administrator, also your stored passwords)
           userhop hop <user> [--timing]       Switch to <user>, optionally printing how long each step took
@@ -56,7 +57,7 @@ internal sealed record CliCommand(
     private static CliCommand ParseAdd(string user, string[] options, string[] args)
     {
         var onDesktop = false;
-        var runAsSystem = false;
+        TaskKind? taskKind = null;
         foreach (var option in options)
         {
             switch (option)
@@ -64,15 +65,18 @@ internal sealed record CliCommand(
                 case "--desktop" when !onDesktop:
                     onDesktop = true;
                     break;
-                case "--system" when !runAsSystem:
-                    runAsSystem = true;
+                case "--system" when taskKind is null:
+                    taskKind = UserHop.TaskKind.System;
+                    break;
+                case "--as-me" when taskKind is null:
+                    taskKind = UserHop.TaskKind.User;
                     break;
                 default:
                     throw Unexpected(args);
             }
         }
 
-        return new CliCommand(CliVerb.Add, user, onDesktop, runAsSystem);
+        return new CliCommand(CliVerb.Add, user, onDesktop, taskKind);
     }
 
     private static UserHopException Unexpected(string[] args) =>

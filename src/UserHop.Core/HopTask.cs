@@ -37,14 +37,19 @@ internal static class HopTask
             : TaskKind.User;
     }
 
-    public static void EnsureRegistered(Account caller, HopConfig config, bool runAsSystem, TextWriter output)
+    // requested is null to keep the existing kind, or to use the default for a new task.
+    public static void EnsureRegistered(Account caller, HopConfig config, TaskKind? requested, TextWriter output)
     {
-        var isAdministrator = Account.GetLocalAdministrators().Contains(caller.Sid);
-        var existing = GetKind(caller);
-
         // A standard account's task must run as SYSTEM: its own "highest privileges" token has no admin
         // rights, and switching sessions needs them.
-        var wanted = !isAdministrator || runAsSystem ? TaskKind.System : existing ?? TaskKind.User;
+        var isAdministrator = Account.GetLocalAdministrators().Contains(caller.Sid);
+        if (!isAdministrator && requested == TaskKind.User)
+        {
+            throw new UserHopException("Standard accounts can't use --as-me: their hop task runs as SYSTEM, because the account itself has no admin rights.");
+        }
+
+        var existing = GetKind(caller);
+        var wanted = isAdministrator ? requested ?? existing ?? TaskKind.User : TaskKind.System;
         if (existing == wanted)
         {
             return;
@@ -53,7 +58,7 @@ internal static class HopTask
         output.WriteLine(
             !isAdministrator ? "Setting up UserHop for your account needs an administrator: ask one to enter their password in the prompt."
             : existing is null ? "Setting up UserHop for your account; approve the administrator prompt once."
-            : "Switching your UserHop task to run as SYSTEM; approve the administrator prompt. Your stored passwords are cleared and asked again on the next hop.");
+            : $"Switching your UserHop task to run as {(wanted == TaskKind.System ? "SYSTEM" : "you")}; approve the administrator prompt. Your stored passwords are cleared and asked again on the next hop.");
 
         Process process;
         try

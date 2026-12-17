@@ -18,7 +18,7 @@ internal static class Program
                     Installer.Uninstall(Console.Out);
                     break;
                 case CliVerb.Add:
-                    Hops.Add(command.User!, command.OnDesktop, command.RunAsSystem, Console.Out);
+                    Hops.Add(command.User!, command.OnDesktop, command.TaskKind, Console.Out);
                     break;
                 case CliVerb.Remove:
                     Hops.Remove(command.User!, Console.Out);
