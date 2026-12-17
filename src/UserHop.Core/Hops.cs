@@ -7,9 +7,21 @@ internal static class Hops
 {
     public static void Add(string targetNameOrSid, bool onDesktop, TaskKind? taskKind, Hotkey? hotkey, TextWriter output)
     {
+        var target = Account.Resolve(targetNameOrSid);
+        var shortcut = Create(target, onDesktop, taskKind, hotkey, output);
+        var icon = shortcut.HasAccountPicture ? "with their account picture" : "with the default icon (no account picture)";
+        output.WriteLine($"Created 'Switch to {target.Name}' {icon} in Start > UserHop. To pin it, right-click it and choose Pin to taskbar.");
+        DescribeHotkey(target, output);
+
+        _ = Launcher.Request(WorkerOperation.SetPassword, target.Sid.Value);
+        output.WriteLine($"Enter {target.Name}'s password in the prompt that opens. If you cancel, the first switch asks again.");
+    }
+
+    // Everything but the password: the caller's task, the record, the shortcut and the jump list.
+    public static CreatedShortcut Create(Account target, bool onDesktop, TaskKind? taskKind, Hotkey? hotkey, TextWriter output)
+    {
         var config = HopConfig.LoadInstalled();
         var caller = Account.Current;
-        var target = Account.Resolve(targetNameOrSid);
         if (caller.Sid == target.Sid)
         {
             throw new UserHopException(Authorization.Describe(HopDenial.TargetIsCaller, target));
@@ -24,13 +36,8 @@ internal static class Hops
 
         HopRecords.Add(target.Sid);
         var shortcut = Shortcuts.Create(target, config, onDesktop, hotkey ?? Shortcuts.GetHotkey(target));
-        var icon = shortcut.HasAccountPicture ? "with their account picture" : "with the default icon (no account picture)";
-        output.WriteLine($"Created 'Switch to {target.Name}' {icon} in Start > UserHop. To pin it, right-click it and choose Pin to taskbar.");
-        DescribeHotkey(target, output);
         UpdateJumpList(config, output);
-
-        _ = Launcher.Request(WorkerOperation.SetPassword, target.Sid.Value);
-        output.WriteLine($"Enter {target.Name}'s password in the prompt that opens. If you cancel, the first switch asks again.");
+        return shortcut;
     }
 
     public static void Remove(string targetNameOrSid, TextWriter output)
