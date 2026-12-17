@@ -27,7 +27,8 @@ internal readonly record struct WorkerRequest(WorkerOperation Operation, Securit
         {
             WorkerOperation.Hop => HopToken,
             WorkerOperation.SetPassword => PasswordToken,
-            _ => ForgetToken,
+            WorkerOperation.Forget => ForgetToken,
+            _ => throw new InvalidOperationException($"No task argument for {Operation}."),
         };
         return $"{token}:{Target.Value}";
     }
