@@ -150,21 +150,30 @@ In task mode, the per-user encryption means another admin who reads the key stil
 
 ## 10. Risks to verify (spikes)
 
+### Phase 0 results (Windows 10 22H2, one local and one Microsoft account, both admins)
+
+| # | Question | Result |
+|---|---|---|
+| S1 | Can an admin register a "highest privileges", interactive-token task for **another** user without that user's password, and start it with an argument through the API? | **Yes.** Both tasks registered without passwords and ran elevated in their user's session with the argument passed via `$(Arg0)`. With the DACL `D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;<user SID>)`, the user can run their own task from an unelevated process; another user gets `E_ACCESSDENIED` and doesn't even see the task. |
+| S2 | Does `LogonUser` accept the local user name plus password for a Microsoft account, offline too? | **Yes, online:** the local user name (`.` or no domain) plus the Microsoft-account password, interactive and network logon types, 7–17 ms. **Offline is untested.** |
+| S3 | Do accounts set to Windows Hello only (passwordless) still work? | `DevicePasswordLessBuildVersion` is not set here, so password sign-in stays available. The existing tool already hops to the Microsoft account with its password. `doctor` should read this value and warn when it's 2. |
+| S4 | NativeAOT cold start of the launcher | Median start-to-exit of a minimal app: **NativeAOT 13 ms**, JIT 45 ms, ReadyToRun 47 ms. Two process starts per hop in task mode save ~65 ms in total. The current UserHop code publishes as NativeAOT with no warnings: one 1.9 MB exe. |
+
+### Later
+
 | # | Question | Why it matters | When |
 |---|---|---|---|
-| S1 | Can an admin register a "highest privileges", interactive-token task for **another** user without that user's password, and start it with an argument through the API? | Lets the installer set up all users at once | Phase 0 |
-| S2 | Does `LogonUser` accept the local user name plus password for a Microsoft account, offline too? | Password validation before storing | Phase 0 |
-| S3 | Do accounts set to Windows Hello only (passwordless) still work? | Detect it and explain, instead of failing silently | Phase 0 |
-| S4 | NativeAOT cold start of the launcher on this hardware (needs the VS C++ build tools) | Speed target | Phase 0 |
+| S2b | `LogonUser` for a Microsoft account while offline | Password validation on a laptop without network | Phase 1 manual test |
 | S5 | Does `WTSConnectSession` with a password work from a LocalSystem service, and from a less privileged service account? | Core of service mode | Service-mode phase |
 | S6 | Does it work from SYSTEM with an empty password? | Undocumented ("RDP session hijacking"). It would remove stored passwords in service mode, but relies on behavior Microsoft could change and security software may flag. Decide after testing. | Service-mode phase |
 | S7 | How do Defender and any work security software react to the task and to the service? | Must not be quarantined | Each mode's phase |
 
 ## 11. Phases
 
-0. **Spikes S1–S4.**
+0. **Spikes S1–S4.** Done; see results above.
 1. **Core and task mode:**
    - Shared core, launcher, task worker, task-mode secret store, `install` / `uninstall` / `password`, Event Log.
+   - Hook extension point in the launcher: pre-hop and post-hop commands read from `HKCU`, run unelevated. No setup commands for hooks yet.
    - Unit tests for argument parsing, authorization and config.
    - A manual test checklist for real hops.
    - This phase replaces today's hand-made scheduled tasks.
@@ -173,4 +182,3 @@ In task mode, the per-user encryption means another admin who reads the key stil
 4. **Service mode:** spikes S5–S7, the service, pipe protocol, service-mode secret store, and mode switching in `install`.
 5. **Extras:** commands to manage hooks, hotkeys, jump list, toggle shortcut.
 6. **Optional GUI** setup window.
-   - Hook extension point in the launcher: pre-hop and post-hop commands read from `HKCU`, run unelevated. No setup commands for hooks yet.
