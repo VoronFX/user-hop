@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using static UserHop.Native.DialogMethods;
 
@@ -223,18 +224,32 @@ internal static class SetupWindow
         Content = "Removes UserHop from this PC, with every account's saved passwords. Shortcuts in other accounts stop working; they can delete them from Start.",
         Buttons =
         [
-            new("Uninstall", _ => RunElevated("uninstall")
-                ? new WizardPage
-                {
-                    Icon = TdInformationIcon,
-                    Instruction = "UserHop is uninstalled",
-                    Content = $"{config.InstallDirectory} is deleted at the next restart.",
-                    CommonButtons = TdcbfCloseButton,
-                }
-                : ConfirmUninstall(config, back), NeedsElevation: true),
+            new("Uninstall", _ => RunElevated("uninstall") ? Uninstalled(config) : ConfirmUninstall(config, back), NeedsElevation: true),
         ],
         Back = back,
     };
+
+    // The elevated uninstall leaves this account's hops to this unelevated process; see Hops.RemoveAll.
+    private static WizardPage Uninstalled(HopConfig config)
+    {
+        var content = $"{config.InstallDirectory} is deleted at the next restart.";
+        try
+        {
+            Hops.RemoveAll();
+        }
+        catch (Exception e) when (e is UserHopException or IOException or UnauthorizedAccessException or COMException)
+        {
+            content += $" Some of your hop shortcuts couldn't be deleted ({e.Message}); delete them from Start > UserHop.";
+        }
+
+        return new WizardPage
+        {
+            Icon = TdInformationIcon,
+            Instruction = "UserHop is uninstalled",
+            Content = content,
+            CommonButtons = TdcbfCloseButton,
+        };
+    }
 
     private static WizardPage? RequestPassword(Account target)
     {

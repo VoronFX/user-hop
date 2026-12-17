@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
@@ -72,23 +71,8 @@ internal static class Installer
             output.WriteLine($"Deleted {installDirectory}.");
         }
 
-        RemoveOwnHops(output);
-    }
-
-    // Last, because UserHop is already gone without it. Other accounts' hops are out of reach.
-    private static void RemoveOwnHops(TextWriter output)
-    {
-        try
-        {
-            JumpList.Delete();
-            Shortcuts.RemoveAll();
-            HopRecords.RemoveAll();
-            output.WriteLine("Removed your hops and their shortcuts. Other accounts can delete theirs from Start > UserHop.");
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or COMException)
-        {
-            output.WriteLine($"Couldn't remove all your hop shortcuts: {e.Message}");
-        }
+        // The UserHop window removes the current account's hops afterwards, unelevated; see Hops.RemoveAll.
+        output.WriteLine("Hop shortcuts stay in each account's Start > UserHop; delete them there. Uninstalling from the UserHop window removes your own.");
     }
 
     private static void RequireElevation()

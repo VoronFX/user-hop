@@ -21,6 +21,7 @@ internal static class Hops
     // Everything but the password: the caller's task, the record, the shortcut and the jump list.
     public static CreatedShortcut Create(Account target, bool onDesktop, TaskKind? taskKind, Hotkey? hotkey, TextWriter output)
     {
+        RequireUnelevated();
         var config = HopConfig.LoadInstalled();
         var caller = Account.Current;
         if (caller.Sid == target.Sid)
@@ -43,6 +44,7 @@ internal static class Hops
 
     public static void Remove(string targetNameOrSid, TextWriter output)
     {
+        RequireUnelevated();
         var config = HopConfig.LoadInstalled();
         var caller = Account.Current;
         SecurityIdentifier target;
@@ -73,6 +75,7 @@ internal static class Hops
     // A null hotkey removes it.
     public static void SetHotkey(string targetNameOrSid, Hotkey? hotkey, TextWriter output)
     {
+        RequireUnelevated();
         var config = HopConfig.LoadInstalled();
         var target = RequireHop(targetNameOrSid);
         if (hotkey is { } keys)
@@ -96,6 +99,15 @@ internal static class Hops
             : $"The {kind} command for {scope} is now: {command}");
     }
 
+    // After uninstall: the current account's shortcuts, icons, jump list and hop records.
+    public static void RemoveAll()
+    {
+        RequireUnelevated();
+        JumpList.Delete();
+        Shortcuts.RemoveAll();
+        HopRecords.RemoveAll();
+    }
+
     // Whether switching to the target can go through the caller's task with a saved password.
     public static bool IsSetUp(Account target) =>
         HopConfig.Load() is not null && HopRecords.Contains(target.Sid) && HopTask.GetKind(Account.Current) is not null;
@@ -106,6 +118,16 @@ internal static class Hops
         return HopRecords.Contains(target.Sid)
             ? target
             : throw new UserHopException($"You have no hop to {target.Name}. Set one up with 'userhop add {target.Name}'.");
+    }
+
+    // Elevated, UserHop doesn't create or delete files in the user's own folders: any program running
+    // as the user can turn those folders into links, and an elevated write or delete would follow them.
+    private static void RequireUnelevated()
+    {
+        if (Account.IsCurrentProcessElevated)
+        {
+            throw new UserHopException("Run this in a terminal without administrator rights. Elevated, UserHop doesn't change files in your own folders, because other programs could redirect them.");
+        }
     }
 
     // The jump list is a convenience; failing to update it mustn't fail the hop setup.
