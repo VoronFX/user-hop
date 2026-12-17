@@ -82,6 +82,23 @@ internal partial interface IRegisteredTask : IDispatchSlots
     void PutEnabled();
 
     nint Run(Variant parameters);
+
+    void RunEx();
+
+    void GetInstances();
+
+    void GetLastRunTime();
+
+    void GetLastTaskResult();
+
+    void GetNumberOfMissedRuns();
+
+    void GetNextRunTime();
+
+    void GetDefinition();
+
+    [return: MarshalAs(UnmanagedType.BStr)]
+    string GetXml();
 }
 
 // The 64-bit VARIANT layout; UserHop ships only for x64 and ARM64.

@@ -24,6 +24,19 @@ internal sealed class TaskScheduler
     public static bool IsNotFound(Exception exception) =>
         exception.HResult is HResultFileNotFound or HResultPathNotFound;
 
+    // Returns null if the task doesn't exist or the caller may not read it.
+    public string? GetTaskXml(string folderPath, string taskName)
+    {
+        try
+        {
+            return _service.GetFolder(folderPath).GetTask(taskName).GetXml();
+        }
+        catch (Exception e) when (IsNotFound(e) || e is UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     public void Run(string folderPath, string taskName, string argument)
     {
         var task = _service.GetFolder(folderPath).GetTask(taskName);

@@ -9,6 +9,7 @@ public sealed class CliCommandTests
     [InlineData(CliVerb.Install, "alice,bob,carol", "install", "alice", "bob", "carol")]
     [InlineData(CliVerb.Uninstall, "", "uninstall")]
     [InlineData(CliVerb.Setup, "", "setup")]
+    [InlineData(CliVerb.Status, "", "status")]
     [InlineData(CliVerb.Hop, "bob", "hop", "bob")]
     [InlineData(CliVerb.Password, "bob", "password", "bob")]
     internal void ParsesCommands(CliVerb verb, string users, params string[] args)

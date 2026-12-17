@@ -20,6 +20,8 @@ internal static class Program
                 case CliVerb.Setup:
                     Setup.Run(command.OnDesktop, Console.Out);
                     break;
+                case CliVerb.Status:
+                    return StatusReport.Write(Console.Out) ? 0 : 1;
                 case CliVerb.Hop:
                     Launcher.Request(WorkerOperation.Hop, command.Users[0]);
                     break;
