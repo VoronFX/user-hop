@@ -17,10 +17,8 @@ internal static class AppVersion
 
     public static string Format(Version version) => version.ToString(3);
 
-    // An installation without a recorded version predates versioning, so any copy is newer.
-    public static InstallKind Classify(Version thisCopy, bool isInstalled, Version? installed) =>
-        !isInstalled ? InstallKind.Fresh
-        : installed is null ? InstallKind.Upgrade
+    public static InstallKind Classify(Version thisCopy, Version? installed) =>
+        installed is null ? InstallKind.Fresh
         : thisCopy.CompareTo(installed) switch
         {
             > 0 => InstallKind.Upgrade,

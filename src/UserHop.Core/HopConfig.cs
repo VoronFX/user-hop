@@ -32,9 +32,5 @@ internal sealed record HopConfig(string InstallDirectory)
     {
         using var key = Registry.LocalMachine.CreateSubKey(KeyPath);
         key.SetValue("InstallDirectory", InstallDirectory);
-        foreach (var obsolete in new[] { "Users", "Mode" })
-        {
-            key.DeleteValue(obsolete, throwOnMissingValue: false);
-        }
     }
 }

@@ -8,10 +8,8 @@ internal static unsafe partial class NativeMethods
 {
     public const int ErrorLogonFailure = 1326;
     public const int ErrorCancelled = 1223;
-    public const int ErrorInsufficientBuffer = 122;
 
     // Terminal services
-    public const int WtsCurrentSession = -1;
     public const int WtsUserName = 5;
     public const int WtsDomainName = 7;
     public const int WtsConnectState = 8;
@@ -106,7 +104,6 @@ internal static unsafe partial class NativeMethods
     public static partial int NetApiBufferFree(nint buffer);
 
     // Event log
-    public const ushort EventLogSuccess = 0;
     public const ushort EventLogError = 1;
     public const ushort EventLogWarning = 2;
     public const ushort EventLogInformation = 4;
@@ -270,7 +267,6 @@ internal static unsafe partial class NativeMethods
     public const int TdfUseHiconMain = 0x0002;
     public const int TdfAllowDialogCancellation = 0x0008;
     public const int TdfUseCommandLinks = 0x0010;
-    public const int TdfVerificationFlagChecked = 0x0100;
     public const int TdcbfCancelButton = 0x0008;
     public const int TdcbfCloseButton = 0x0020;
     public const int TdnCreated = 0;

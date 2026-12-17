@@ -34,8 +34,8 @@ internal static class StatusReport
         var elevated = Account.IsCurrentProcessElevated;
         var problems = new List<string>();
 
-        var installedVersion = UninstallEntry.ReadInstalledVersion() is { } version ? AppVersion.Format(version) : "(version not recorded)";
-        output.WriteLine($"UserHop {installedVersion} is installed in {config.InstallDirectory}.");
+        var installedVersion = UninstallEntry.ReadInstalledVersion() is { } version ? $" {AppVersion.Format(version)}" : "";
+        output.WriteLine($"UserHop{installedVersion} is installed in {config.InstallDirectory}.");
         CheckInstallFolder(config, problems);
         var taskKind = CheckOwnTask(config, caller, problems);
         if (taskKind is { } kind)

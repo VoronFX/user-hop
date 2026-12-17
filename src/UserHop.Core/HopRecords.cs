@@ -19,7 +19,6 @@ internal static class HopRecords
 
     public static IReadOnlyList<SecurityIdentifier> List()
     {
-        MigrateFromShortcuts();
         using var key = Registry.CurrentUser.OpenSubKey(HopsPath);
         return [.. (key?.GetSubKeyNames() ?? []).Select(name => SidText.TryParse(name, out var sid) ? sid : null).OfType<SecurityIdentifier>()];
     }
@@ -30,11 +29,7 @@ internal static class HopRecords
     public static IReadOnlyList<Account> ListAccounts() =>
         [.. List().Select(Account.TryFromSid).OfType<Account>().OrderBy(account => account.Name, StringComparer.OrdinalIgnoreCase)];
 
-    public static void Add(SecurityIdentifier target)
-    {
-        MigrateFromShortcuts();
-        Registry.CurrentUser.CreateSubKey(HopPath(target)).Dispose();
-    }
+    public static void Add(SecurityIdentifier target) => Registry.CurrentUser.CreateSubKey(HopPath(target)).Dispose();
 
     public static void Remove(SecurityIdentifier target) =>
         Registry.CurrentUser.DeleteSubKeyTree(HopPath(target), throwOnMissingSubKey: false);
@@ -67,29 +62,4 @@ internal static class HopRecords
         }
     }
 
-    // Hops set up before this record existed are known only by their shortcuts.
-    private static void MigrateFromShortcuts()
-    {
-        using var existing = Registry.CurrentUser.OpenSubKey(HopsPath);
-        if (existing is not null)
-        {
-            return;
-        }
-
-        using var hops = Registry.CurrentUser.CreateSubKey(HopsPath);
-        foreach (var shortcut in Shortcuts.List())
-        {
-            if (Shortcuts.TargetNameFromFileName(shortcut) is { } name)
-            {
-                try
-                {
-                    hops.CreateSubKey(Account.Resolve(name).Sid.Value).Dispose();
-                }
-                catch (UserHopException)
-                {
-                    // The account was deleted or renamed; its shortcut no longer works either.
-                }
-            }
-        }
-    }
 }

@@ -7,7 +7,7 @@ internal static class Installer
     private static readonly string[] s_files = [HopConfig.WorkerFileName, HopConfig.CliFileName];
 
     public static InstallKind Classify() =>
-        AppVersion.Classify(AppVersion.Current, HopConfig.Load() is not null, UninstallEntry.ReadInstalledVersion());
+        AppVersion.Classify(AppVersion.Current, HopConfig.Load() is null ? null : UninstallEntry.ReadInstalledVersion());
 
     public static void Install(bool addToPath, TextWriter output)
     {

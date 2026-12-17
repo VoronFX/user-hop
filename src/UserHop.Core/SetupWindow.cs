@@ -59,7 +59,7 @@ internal static class SetupWindow
             Content = kind switch
             {
                 InstallKind.Fresh => $"UserHop installs to {HopConfig.DefaultInstallDirectory} for every account on this PC. Each account then sets up its own hops.",
-                InstallKind.Upgrade => $"UserHop {installedVersion ?? "(an earlier version)"} is installed in {installed!.InstallDirectory}. Hops, shortcuts and saved passwords are kept.",
+                InstallKind.Upgrade => $"UserHop {installedVersion} is installed in {installed!.InstallDirectory}. Hops, shortcuts and saved passwords are kept.",
                 InstallKind.Reinstall => $"This version is already installed in {installed!.InstallDirectory}. Hops, shortcuts and saved passwords are kept.",
                 _ => $"This copy is older ({AppVersion.Text}). To go back to it, uninstall the installed version first.",
             },

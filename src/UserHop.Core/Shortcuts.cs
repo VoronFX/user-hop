@@ -26,12 +26,6 @@ internal static class Shortcuts
 
     public static string FileName(Account target) => $"Switch to {target.Name}.lnk";
 
-    public static string? TargetNameFromFileName(string path)
-    {
-        var name = Path.GetFileNameWithoutExtension(path);
-        return name.StartsWith("Switch to ", StringComparison.Ordinal) ? name["Switch to ".Length..] : null;
-    }
-
     // Creates or rewrites the target's shortcuts. A desktop copy made earlier is kept. The hotkey goes
     // only on the Start menu copy, so two shortcuts never compete for the same keys.
     public static CreatedShortcut Create(Account target, HopConfig config, bool onDesktop, Hotkey? hotkey)
@@ -88,9 +82,6 @@ internal static class Shortcuts
 
         return null;
     }
-
-    // Shortcuts UserHop created that still exist.
-    public static IReadOnlyList<string> List() => [.. ReadRecord().Where(File.Exists)];
 
     // An item for the jump list: switches to the target, with their account picture when there is one.
     public static IShellLinkW CreateHopLink(Account target, HopConfig config)
