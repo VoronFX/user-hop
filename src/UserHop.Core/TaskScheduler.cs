@@ -1,7 +1,5 @@
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.Marshalling;
 using UserHop.Native;
-using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
 
@@ -12,26 +10,15 @@ internal sealed class TaskScheduler
     private const int HResultFileNotFound = unchecked((int)0x80070002);
     private const int HResultPathNotFound = unchecked((int)0x80070003);
 
-    private static readonly StrategyBasedComWrappers s_comWrappers = new();
-
     private readonly ITaskService _service;
 
     private TaskScheduler(ITaskService service) => _service = service;
 
     public static TaskScheduler Connect()
     {
-        Marshal.ThrowExceptionForHR(CoCreateInstance(
-            TaskSchedulerIds.TaskSchedulerClass, 0, ClsctxInprocServer, TaskSchedulerIds.TaskService, out var instance));
-        try
-        {
-            var service = (ITaskService)s_comWrappers.GetOrCreateObjectForComInstance(instance, CreateObjectFlags.UniqueInstance);
-            service.Connect(default, default, default, default);
-            return new TaskScheduler(service);
-        }
-        finally
-        {
-            _ = Marshal.Release(instance);
-        }
+        var service = ComObjects.Create<ITaskService>(TaskSchedulerIds.TaskSchedulerClass, TaskSchedulerIds.TaskService);
+        service.Connect(default, default, default, default);
+        return new TaskScheduler(service);
     }
 
     public static bool IsNotFound(Exception exception) =>

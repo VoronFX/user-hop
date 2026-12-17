@@ -17,6 +17,9 @@ internal static class Program
                 case CliVerb.Uninstall:
                     Installer.Uninstall(Console.Out);
                     break;
+                case CliVerb.Setup:
+                    Setup.Run(command.OnDesktop, Console.Out);
+                    break;
                 case CliVerb.Hop:
                     Launcher.Request(WorkerOperation.Hop, command.Users[0]);
                     break;

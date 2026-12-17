@@ -53,8 +53,9 @@ internal static class Installer
         }
 
         output.WriteLine();
-        output.WriteLine("To switch, run this or point a shortcut at it:");
-        output.WriteLine($"  \"{config.WorkerPath}\" hop <user>");
+        Setup.Run(onDesktop: false, output);
+        output.WriteLine();
+        output.WriteLine("Each other user: sign in and run 'userhop setup' once to get your shortcuts.");
         output.WriteLine("The first switch to each user asks for that user's password once.");
     }
 
@@ -71,7 +72,9 @@ internal static class Installer
         scheduler.DeleteFolder(TaskDefinition.FolderName);
         HopConfig.Delete();
         AuditLog.Unregister();
-        output.WriteLine("Removed the scheduled tasks, settings and stored passwords.");
+        Shortcuts.RemoveRecorded();
+        output.WriteLine("Removed the scheduled tasks, settings, stored passwords and your shortcuts.");
+        output.WriteLine("Other users can delete their shortcuts from Start > UserHop.");
 
         var installDirectory = config?.InstallDirectory ?? HopConfig.DefaultInstallDirectory;
         if (RemoveFiles(installDirectory))
