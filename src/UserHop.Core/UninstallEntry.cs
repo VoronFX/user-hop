@@ -14,6 +14,8 @@ internal static class UninstallEntry
         using var key = Registry.LocalMachine.CreateSubKey(KeyPath);
         key.SetValue("DisplayName", "UserHop");
         key.SetValue("DisplayVersion", AppVersion.Text);
+        key.SetValue("Publisher", "Ihor Voronin");
+        key.SetValue("URLInfoAbout", "https://github.com/VoronFX/user-hop");
         key.SetValue("DisplayIcon", $"{config.WorkerPath},0");
         key.SetValue("InstallLocation", config.InstallDirectory);
 

@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <Version>0.1.0</Version>
+    <Product>UserHop</Product>
+    <Company>Ihor Voronin</Company>
+    <Copyright>Copyright (c) 2026 Ihor Voronin</Copyright>
     <TargetFramework>net11.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
