@@ -54,7 +54,8 @@ internal static class Program
     // Through the caller's task when they have one; otherwise, or with --password, once without saving.
     private static int SwitchTo(CliCommand command)
     {
-        if (command.Password is null && HopConfig.Load() is not null && HopTask.GetKind(Account.Current) is not null)
+        var target = Account.Resolve(command.User!);
+        if (command.Password is null && HopConfig.Load() is not null && HopRecords.Contains(target.Sid) && HopTask.GetKind(Account.Current) is not null)
         {
             var launcher = Launcher.Request(WorkerOperation.Hop, command.User!);
             if (command.Timing)
@@ -66,12 +67,21 @@ internal static class Program
             return 0;
         }
 
-        var target = Account.Resolve(command.User!);
         OneTimeResult result;
         if (Account.IsCurrentProcessElevated)
         {
             var timer = new StageTimer();
-            using var password = ToSecret(command.Password);
+            using var password = command.Password switch
+            {
+                null => null,
+                "-" => ReadPassword(target),
+                var text => ToSecret(text),
+            };
+            if (password is { Length: 0 })
+            {
+                throw new UserHopException("The password is empty; UserHop never switches with an empty password.");
+            }
+
             result = OneTimeHop.Run(target, password, timer);
             if (command.Timing)
             {
@@ -97,15 +107,70 @@ internal static class Program
         return OneTimeHop.ToExitCode(result);
     }
 
-    private static SecretBuffer? ToSecret(string? text)
+    private static SecretBuffer ToSecret(string text)
     {
-        if (text is null)
-        {
-            return null;
-        }
-
         var secret = new SecretBuffer(text.Length);
         text.CopyTo(secret.Chars);
         return secret;
+    }
+
+    // "--password -": the first line of piped input, or typed without echo. Read char by char into the
+    // wipeable buffer rather than as a string.
+    private static SecretBuffer ReadPassword(Account target)
+    {
+        const int MaxLength = 512;
+        var secret = new SecretBuffer(MaxLength);
+        var length = 0;
+        try
+        {
+            if (Console.IsInputRedirected)
+            {
+                int next;
+                while ((next = Console.In.Read()) is not (-1 or '\n'))
+                {
+                    Append((char)next);
+                }
+
+                if (length > 0 && secret.Chars[length - 1] == '\r')
+                {
+                    length--;
+                }
+            }
+            else
+            {
+                Console.Error.Write($"Password of {target}: ");
+                for (var key = Console.ReadKey(intercept: true); key.Key != ConsoleKey.Enter; key = Console.ReadKey(intercept: true))
+                {
+                    if (key.Key == ConsoleKey.Backspace)
+                    {
+                        length = Math.Max(0, length - 1);
+                    }
+                    else if (!char.IsControl(key.KeyChar))
+                    {
+                        Append(key.KeyChar);
+                    }
+                }
+
+                Console.Error.WriteLine();
+            }
+
+            secret.Truncate(length);
+            return secret;
+        }
+        catch
+        {
+            secret.Dispose();
+            throw;
+        }
+
+        void Append(char c)
+        {
+            if (length == MaxLength)
+            {
+                throw new UserHopException($"The password is longer than {MaxLength} characters.");
+            }
+
+            secret.Chars[length++] = c;
+        }
     }
 }

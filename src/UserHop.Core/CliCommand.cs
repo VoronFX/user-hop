@@ -43,7 +43,8 @@ internal sealed record CliCommand(
                                               Switch to <user>. --timing prints how long each step took.
                                               Without a hop set up, or with --password, switches once and saves
                                               nothing; that needs administrator rights, like tscon. --password works
-                                              only in an administrator terminal, and your shell history keeps it.
+                                              only in an administrator terminal, and your shell history keeps it;
+                                              --password - reads it from piped input, or asks without echoing it.
           userhop password <user>             Update the stored password of <user>
           userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>
           userhop hook <prehop | posthop> <command | none> [--to <user>]

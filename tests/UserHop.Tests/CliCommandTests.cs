@@ -59,6 +59,7 @@ public sealed class CliCommandTests
     [InlineData(null, "to", "bob")]
     [InlineData("s3cret", "to", "bob", "--password", "s3cret")]
     [InlineData("-x", "to", "bob", "--timing", "--password", "-x")]
+    [InlineData("-", "to", "bob", "--password", "-")]
     public void ParsesPasswords(string? expected, params string[] args) =>
         Assert.Equal(expected, CliCommand.Parse(args).Password);
 
