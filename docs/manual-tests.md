@@ -4,11 +4,11 @@ Run this list before a release, on a machine with two admin accounts, A and B, a
 
 Most of it is automated in `tests/integration`, against the published exes in `artifacts\win-x64\UserHop`:
 
-- `AdminTests.ps1`, run by CI and from any administrator terminal on a PC without UserHop: 1–3, 4 and 14 without the switch, 15, 16 and 17 from the command line, setting the hotkey in 24, 32 with the file kept in use by a UserHop process, the Settings entry's values in 33, and 38–40.
-- `SwitchingTests.ps1 -Target <B>`, run as administrator as A with B signed in: 4, 8, 10, 11 and 12 (with a SYSTEM task for A instead of C's), 14, 18–21, 25, the one-click switch in 30, the piped password in 35, and 36. It asks for B's password once and fills UserHop's prompts with it; the screen switches back and forth for about five minutes.
-- After an interrupted run, run either with `-Cleanup`.
+- `AdminTests.ps1`, run by CI and from any administrator terminal on a PC without UserHop: 1–3, 4 and 14 without the switch, 5 (its targets are standard accounts), 6 without signing in as C (the confirmation answered both ways, and `--run-as me` refused), 15, 16 and 17 from the command line, setting the hotkey in 24, the jump list's contents in 26, 28, 32 with the file kept in use by a UserHop process, the Settings entry's values in 33, and 38–40. Run from the account on screen, it also opens UserHop's windows; CI skips those tests.
+- `SwitchingTests.ps1 -Target <B>`, run as administrator as A with B signed in: 4, 8, 10, 11 and 12 (with a SYSTEM task for A instead of C's), 14, 18–21, pressing the hotkey in 24, 25, 29 for an admin, the one-click switch and removing a hop in 30, the piped password in 35, 36 and 37. It asks for B's password once and fills UserHop's prompts with it; the screen switches back and forth for about five minutes.
+- `-Only <pattern>` runs the tests whose names match, plus the setup tests they build on. After an interrupted run, run either suite with `-Cleanup`.
 
-Still manual: 5–7, 9 and 11 from a real standard account, 13, 22–23, pressing the hotkey in 24, 26–29, 31, the Settings window in 33, 34 and 37.
+Still manual: 6, 9 and 11 from a real standard account, 7, 13, 22–23, a hotkey set in the shortcut's Properties (24), pinning (26), 27, the shield for a standard account (29), the rest of 30, 31, the Settings window in 33, and 34.
 
 ## Install
 

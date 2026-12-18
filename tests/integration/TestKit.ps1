@@ -65,6 +65,16 @@ public static class UserHopTestNative
         finally { CloseHandle(process); }
     }
 
+    [DllImport("user32.dll")]
+    static extern void keybd_event(byte key, byte scan, int flags, UIntPtr extraInfo);
+
+    // Presses the keys in order, then releases them in reverse.
+    public static void PressKeys(byte[] keys)
+    {
+        foreach (var key in keys) keybd_event(key, 0, 0, UIntPtr.Zero);
+        for (var i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, 2, UIntPtr.Zero);
+    }
+
     // 0 if Windows accepts the password for an interactive sign-in, otherwise the Win32 error.
     public static int CheckPassword(string userName, IntPtr password)
     {
@@ -138,7 +148,12 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 
 $script:Results = New-Object System.Collections.Generic.List[object]
 
-function Invoke-Test([string]$Name, [scriptblock]$Body) {
+# A suite's -Only pattern: tests whose names don't match it don't run, except the -Setup ones that
+# later tests build on.
+$script:TestFilter = $null
+
+function Invoke-Test([string]$Name, [scriptblock]$Body, [switch]$Setup) {
+    if ($script:TestFilter -and -not $Setup -and $Name -notmatch $script:TestFilter) { return }
     try {
         & $Body
         $script:Results.Add([pscustomobject]@{ Name = $Name; Outcome = 'Passed'; Detail = '' })
@@ -200,10 +215,18 @@ function Join-Arguments([string[]]$Arguments) {
 }
 
 # Runs a program and returns its exit code and combined output. Kills it after the timeout, so a stuck
-# dialog can't hang the run.
-function Invoke-Program([string]$Path, [string[]]$Arguments = @(), [string]$InputText, [int]$TimeoutSeconds = 60) {
+# dialog can't hang the run. With -Credential it runs as that local account, without loading its profile.
+function Invoke-Program([string]$Path, [string[]]$Arguments = @(), [string]$InputText, [int]$TimeoutSeconds = 60, [pscredential]$Credential) {
     $info = New-Object Diagnostics.ProcessStartInfo($Path, (Join-Arguments $Arguments))
     $info.UseShellExecute = $false
+    if ($Credential) {
+        $info.UserName = $Credential.UserName
+        $info.Password = $Credential.Password
+        $info.Domain = '.'
+        $info.WorkingDirectory = Split-Path $Path
+        $info.CreateNoWindow = $true
+    }
+
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
     $info.RedirectStandardInput = $PSBoundParameters.ContainsKey('InputText')
@@ -297,6 +320,88 @@ function Invoke-Unelevated([string[]]$Arguments, [int]$TimeoutSeconds = 60) {
     Invoke-AsUser "& '$($script:Cli)' @($quoted)" -TimeoutSeconds $TimeoutSeconds
 }
 
+# Starts a program without administrator rights and doesn't wait for it, through a scheduled task as in
+# Invoke-AsUser. Stop-AsUser with the returned name deletes the task.
+function Start-AsUser([string]$Path, [string]$Arguments) {
+    if (-not (Test-UacElevated)) {
+        $info = New-Object Diagnostics.ProcessStartInfo($Path, $Arguments)
+        $null = [Diagnostics.Process]::Start($info)
+        return $null
+    }
+
+    $name = "UserHopTests-$([Guid]::NewGuid().ToString('N'))"
+    $action = if ($Arguments) { New-ScheduledTaskAction -Execute $Path -Argument $Arguments } else { New-ScheduledTaskAction -Execute $Path }
+    $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName $name -Action $action -Principal $principal | Out-Null
+    Start-ScheduledTask -TaskName $name
+    $name
+}
+
+function Stop-AsUser([string]$Name) {
+    if (-not $Name) { return }
+    Stop-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName $Name -Confirm:$false -ErrorAction SilentlyContinue
+}
+
+# --- Windows --------------------------------------------------------------------------------------
+
+# Listing the desktop's windows can fail while windows open or close, so it's retried; a window that
+# closes while it's read just doesn't match.
+function Find-Windows([scriptblock]$Match) {
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            $windows = [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)
+            break
+        }
+        catch {
+            if ($attempt -eq 10) { throw }
+            Start-Sleep -Milliseconds 200
+        }
+    }
+
+    @($windows | Where-Object { try { & $Match $_ } catch { $false } })
+}
+
+function Find-Window([scriptblock]$Match, [int]$TimeoutSeconds = 15) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    do {
+        $found = @(Find-Windows $Match)
+        if ($found) { return $found[0] }
+        Start-Sleep -Milliseconds 300
+    } while ((Get-Date) -lt $deadline)
+    $null
+}
+
+function Find-Element($Parent, [string]$AutomationId) {
+    $Parent.FindFirst([Windows.Automation.TreeScope]::Descendants, (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty, $AutomationId)))
+}
+
+function Get-Texts($Window) {
+    @($Window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' | '
+}
+
+function Invoke-Element($Element) { $Element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+
+# A button or command link whose name starts with the text; a command link's name includes its second line.
+function Find-Button($Window, [string]$Text) {
+    $condition = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+    @($Window.FindAll([Windows.Automation.TreeScope]::Descendants, $condition) | Where-Object { $_.Current.Name -like "$Text*" })
+}
+
+function Invoke-Button($Window, [string]$Text) {
+    $buttons = @(Find-Button $Window $Text)
+    Assert-True $buttons "a '$Text' button; the window shows: $(Get-Texts $Window)"
+    Invoke-Element $buttons[0]
+}
+
+# UserHop's window pages are task dialogs in one window, so a page is found by the text it shows. The
+# parameter names differ from Find-Window's: the check below reads them from this function's scope.
+function Wait-Page([scriptblock]$Window, [string]$Text, [int]$TimeoutSeconds = 15) {
+    $page = Find-Window { param($w) (& $Window $w) -and (Get-Texts $w) -match $Text } -TimeoutSeconds $TimeoutSeconds
+    Assert-True $page "a UserHop page matching '$Text'"
+    $page
+}
+
 # Cleanup goes on after a failed step, so one failure can't leave UserHop installed.
 function Invoke-Cleanup([string]$What, [scriptblock]$Step) {
     try { & $Step } catch { Write-Host "Cleanup: couldn't $What`: $($_.Exception.Message)" -ForegroundColor Red }
@@ -307,12 +412,12 @@ function Remove-TestHops([string[]]$Sids, [string[]]$Names) {
     $sidList = ($Sids | ForEach-Object { "'$_'" }) -join ', '
     $nameList = ($Names | ForEach-Object { "'$_'" }) -join ', '
     Invoke-AsUser @"
-`$folder = Join-Path ([Environment]::GetFolderPath('Programs')) 'UserHop'
+`$folders = (Join-Path ([Environment]::GetFolderPath('Programs')) 'UserHop'), [Environment]::GetFolderPath('DesktopDirectory')
 foreach (`$sid in @($sidList)) {
     Remove-Item "HKCU:\Software\UserHop\Hops\`$sid" -ErrorAction SilentlyContinue
     Remove-Item "`$env:LOCALAPPDATA\UserHop\Icons\`$sid.ico" -ErrorAction SilentlyContinue
 }
-foreach (`$name in @($nameList)) { Remove-Item (Join-Path `$folder "Switch to `$name.lnk") -ErrorAction SilentlyContinue }
+foreach (`$name in @($nameList)) { foreach (`$folder in `$folders) { Remove-Item (Join-Path `$folder "Switch to `$name.lnk") -ErrorAction SilentlyContinue } }
 "@
 }
 

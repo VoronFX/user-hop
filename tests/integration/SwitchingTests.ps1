@@ -2,16 +2,19 @@
 # account on screen, with UserHop not installed: it installs, tests and uninstalls. Asks once for the
 # other account's password and types it only into prompts of the installed UserHop.exe. The screen
 # switches back and forth; after each switch, a temporary SYSTEM task brings this account back. Don't
-# use the PC while it runs. Removing the test hop also deletes an older "Switch to <Target>" shortcut.
+# use the PC while it runs: the tests drive UserHop's window and press Ctrl+Alt+Shift+F11. Removing the
+# test hop also deletes older "Switch to <Target>" shortcuts in Start and on the desktop.
 # For SYSTEM-task tests the password goes into UserHop's unelevated helper, as it does for standard
 # accounts in real use: any program running as this account could read it there. Run it in a clean session.
 # -Cleanup only removes what an interrupted run left behind.
 param(
     [string]$Target,
     [string]$Release = (Join-Path $PSScriptRoot '..\..\artifacts\win-x64\UserHop'),
+    [string]$Only,
     [switch]$Cleanup)
 
 . (Join-Path $PSScriptRoot 'TestKit.ps1')
+$script:TestFilter = $Only
 
 $script:Cli = (Resolve-Path (Join-Path $Release 'userhop.com')).Path
 $script:InstallDirectory = Join-Path $env:ProgramFiles 'UserHop'
@@ -109,43 +112,6 @@ function Test-UserHopWindow($Window) {
     [bool]($process -and $process.Path -eq $script:InstalledApp)
 }
 
-# Listing the desktop's windows can fail while windows open or close, so it's retried; a window that
-# closes while it's read just doesn't match.
-function Find-Windows([scriptblock]$Match) {
-    for ($attempt = 1; ; $attempt++) {
-        try {
-            $windows = [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)
-            break
-        }
-        catch {
-            if ($attempt -eq 10) { throw }
-            Start-Sleep -Milliseconds 200
-        }
-    }
-
-    @($windows | Where-Object { try { & $Match $_ } catch { $false } })
-}
-
-function Find-Window([scriptblock]$Match, [int]$TimeoutSeconds = 15) {
-    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-    do {
-        $found = @(Find-Windows $Match)
-        if ($found) { return $found[0] }
-        Start-Sleep -Milliseconds 300
-    } while ((Get-Date) -lt $deadline)
-    $null
-}
-
-function Find-Element($Parent, [string]$AutomationId) {
-    $Parent.FindFirst([Windows.Automation.TreeScope]::Descendants, (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty, $AutomationId)))
-}
-
-function Get-Texts($Window) {
-    @($Window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' | '
-}
-
-function Invoke-Element($Element) { $Element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
-
 $isPrompt = { param($w) $w.Current.ClassName -eq 'Credential Dialog Xaml Host' }
 
 function Get-ProcessInfo([int]$Id) { Get-CimInstance Win32_Process -Filter "ProcessId = $Id" }
@@ -242,7 +208,12 @@ Set-ItemProperty 'HKLM:\SOFTWARE\UserHop\Secrets\$me' -Name '$targetSid' -Value 
     Assert-Equal 0 (Get-ScheduledTaskInfo -TaskName $plantTask).LastTaskResult 'result of saving the wrong password as SYSTEM'
 }
 
-function Test-SavedPassword { [bool](Get-ItemProperty "HKLM:\SOFTWARE\UserHop\Secrets\$me" -Name $targetSid -ErrorAction SilentlyContinue) }
+function Get-SavedPassword {
+    $value = Get-ItemProperty "HKLM:\SOFTWARE\UserHop\Secrets\$me" -Name $targetSid -ErrorAction SilentlyContinue
+    if ($value) { [Convert]::ToBase64String($value.$targetSid) } else { $null }
+}
+
+function Test-SavedPassword { [bool](Get-SavedPassword) }
 
 # The task ignores a start while a worker still runs, and a worker can take a moment to exit after its
 # prompt or message is closed.
@@ -282,9 +253,10 @@ function Start-OwnTask([string]$Argument) {
 
 # After a failure, a worker may still wait on a prompt and hold the task; ending it keeps one failure
 # from failing the tests after it.
-function Invoke-SwitchTest([string]$Name, [scriptblock]$Body) {
-    Invoke-Test $Name $Body
-    if ($script:Results[$script:Results.Count - 1].Outcome -eq 'Failed') {
+function Invoke-SwitchTest([string]$Name, [scriptblock]$Body, [switch]$Setup) {
+    $count = $script:Results.Count
+    Invoke-Test $Name $Body -Setup:$Setup
+    if ($script:Results.Count -gt $count -and $script:Results[$count].Outcome -eq 'Failed') {
         Invoke-Cleanup 'switch back after the failure' { Restore-Console }
         Invoke-Cleanup 'end UserHop after the failure' { Stop-UserHopProcesses; Wait-TaskIdle }
     }
@@ -298,7 +270,7 @@ try {
     Install-UserHopForTests
     Set-TaskKind 'user'
 
-    Invoke-SwitchTest 'add saves the password after Windows accepts it' {
+    Invoke-SwitchTest 'add saves the password after Windows accepts it' -Setup {
         $since = Get-Date
         $result = Invoke-Request @('add', $Target)
         Assert-ExitCode $result 0
@@ -318,6 +290,25 @@ try {
         Invoke-Hop
         Assert-Switched
         Assert-Events $since 1000
+    }
+
+    Invoke-SwitchTest 'the hop''s hotkey switches' {
+        Assert-ExitCode (Invoke-Unelevated @('hotkey', $Target, 'Ctrl+Alt+Shift+F11')) 0
+        try {
+            Wait-TaskIdle
+            $session = Get-TargetSession
+            $switched = $false
+            # Explorer picks up a shortcut's new hotkey after a moment.
+            for ($press = 0; $press -lt 4 -and -not $switched; $press++) {
+                Start-Sleep -Seconds 3
+                [UserHopTestNative]::PressKeys([byte[]](0x11, 0x12, 0x10, 0x7A))
+                $switched = Wait-Console $session 8
+            }
+
+            Restore-Console
+            Assert-True $switched 'Ctrl+Alt+Shift+F11 to switch to the target'
+        }
+        finally { $null = Invoke-Unelevated @('hotkey', $Target, 'none') }
     }
 
     Invoke-SwitchTest 'an open message doesn''t hold up the next hop' {
@@ -347,12 +338,15 @@ try {
         Assert-Events $since 1004, 1003, 1000
     }
 
-    Invoke-SwitchTest 'userhop to with a piped password switches once' {
+    Invoke-SwitchTest 'userhop to with a piped password switches once and leaves the saved password' {
+        $saved = Get-SavedPassword
+        Assert-True $saved 'a saved password before the switch'
         $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($script:TargetPassword)
         try { $result = Invoke-Cli @('to', $Target, '--password', '-') -InputText ([Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) + "`n") }
         finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
         Assert-ExitCode $result 0
         Assert-Switched
+        Assert-Equal $saved (Get-SavedPassword) 'saved password'
     }
 
     Invoke-SwitchTest 'UserHop.exe to switches through the hop' {
@@ -478,6 +472,48 @@ try {
         Assert-Events $since 1007
         Assert-True (-not (Test-SavedPassword)) 'the saved password to be gone'
         Assert-True ($null -eq (Get-HopRecord $targetSid)) 'the hop record to be gone'
+    }
+
+    # Unelevated, as from Start: the window refuses to change hops when it runs as administrator.
+    Invoke-SwitchTest 'the setup window adds a hop with a desktop shortcut, and removes it' {
+        $shortcuts = (Get-ShortcutPath $Target), (Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) "Switch to $Target.lnk")
+        $isUserHop = { param($w) Test-UserHopWindow $w }
+        if (Get-HopRecord $targetSid) { Assert-ExitCode (Invoke-Request @('remove', $Target)) 0 }
+        $window = Start-AsUser $script:InstalledApp
+        try {
+            Invoke-Button (Wait-Page $isUserHop 'Add a hop') 'Add a hop'
+            $page = Wait-Page $isUserHop 'Which account'
+            Assert-True (-not (Find-Button $page $env:USERNAME)) 'this account not to be offered'
+            Invoke-Button $page $Target
+            $page = Wait-Page $isUserHop "Add a hop to $([regex]::Escape($Target))"
+            $checkbox = $page.FindFirst([Windows.Automation.TreeScope]::Descendants, (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::CheckBox)))
+            $checkbox.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+            Invoke-Button $page 'Set up'
+            Invoke-Button (Wait-Page $isUserHop 'Last step') 'Enter the password'
+            Submit-PasswordPrompt
+            Close-Message (Wait-Message 'Password saved')
+        }
+        finally { Stop-AsUser $window }
+
+        foreach ($shortcut in $shortcuts) { Assert-True (Test-Path $shortcut) $shortcut }
+        Invoke-Hop
+        Assert-Switched
+
+        $window = Start-AsUser $script:InstalledApp
+        try {
+            Invoke-Button (Wait-Page $isUserHop 'Change or remove') 'Change or remove'
+            Invoke-Button (Wait-Page $isUserHop 'Which hop') $Target
+            Invoke-Button (Wait-Page $isUserHop "Your hop to $([regex]::Escape($Target))") 'Remove this hop'
+            Invoke-Button (Wait-Page $isUserHop 'Remove the hop to') 'Remove'
+            $null = Wait-Page $isUserHop 'Add a hop'
+        }
+        finally { Stop-AsUser $window }
+
+        foreach ($shortcut in $shortcuts) { Assert-True (-not (Test-Path $shortcut)) "$shortcut to be gone" }
+        Assert-True ($null -eq (Get-HopRecord $targetSid)) 'the hop record to be gone'
+        $deadline = (Get-Date).AddSeconds(10)
+        while ((Test-SavedPassword) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+        Assert-True (-not (Test-SavedPassword)) 'the saved password to be gone'
     }
 }
 catch {

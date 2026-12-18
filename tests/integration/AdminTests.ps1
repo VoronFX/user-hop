@@ -1,10 +1,12 @@
 # Installs, sets up hops, renames and deletes accounts, and uninstalls, without switching the screen.
 # Needs an administrator and a PC without UserHop; CI runs it after publishing. Temporary local
-# accounts are created for the targets and deleted at the end. -Cleanup only removes what an interrupted
-# run left behind.
-param([string]$Release = (Join-Path $PSScriptRoot '..\..\artifacts\win-x64\UserHop'), [switch]$Cleanup)
+# accounts are created for the targets and deleted at the end. From the account on screen it also opens
+# UserHop's windows and answers them; elsewhere those tests are skipped. -Cleanup only removes what an
+# interrupted run left behind.
+param([string]$Release = (Join-Path $PSScriptRoot '..\..\artifacts\win-x64\UserHop'), [string]$Only, [switch]$Cleanup)
 
 . (Join-Path $PSScriptRoot 'TestKit.ps1')
+$script:TestFilter = $Only
 
 $script:Cli = (Resolve-Path (Join-Path $Release 'userhop.com')).Path
 $script:ReleaseApp = (Resolve-Path (Join-Path $Release 'UserHop.exe')).Path
@@ -20,7 +22,7 @@ New-Item -Force $script:InstallMarker | Out-Null
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $pathBefore = (Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
-$accounts = @('UhTestB', 'UhTestR', 'UhTestR2', 'UhTestD')
+$accounts = @('UhTestB', 'UhTestR', 'UhTestR2', 'UhTestD', 'UhTestC')
 $testSids = New-Object System.Collections.Generic.List[string]
 
 # add and remove end with a request to the hop task, which UserHop refuses from a session without a
@@ -34,6 +36,32 @@ function Assert-HopRequest($Result) {
 # Without the task, add would set it up through a UAC prompt nobody answers.
 function Assert-TaskRegistered { if (-not (Get-HopTask $me)) { Skip-Test 'register-task didn''t create the task' } }
 
+function Assert-DesktopSession { if (-not (Test-DesktopSession)) { Skip-Test 'windows need a desktop session' } }
+
+# The page the release copy's window opens on, which depends on the installed version.
+function Assert-ReleasePage([string]$Pattern, [string[]]$Buttons, [string[]]$Absent = @()) {
+    $process = [Diagnostics.Process]::Start($script:ReleaseApp)
+    try {
+        $page = Wait-Page { param($w) $w.Current.ProcessId -eq $process.Id } $Pattern
+        foreach ($button in $Buttons) { Assert-True (Find-Button $page $button) "a '$button' button; the window shows: $(Get-Texts $page)" }
+        foreach ($text in $Absent) { Assert-True ((Get-Texts $page) -notmatch $text) "no '$text'; the window shows: $(Get-Texts $page)" }
+    }
+    finally { if (-not $process.HasExited) { $process.Kill() } }
+}
+
+# Windows keeps the pinned UserHop's jump list in a file per app, with each link's arguments in UTF-16.
+function Test-JumpListHas([string]$Sid) {
+    $folder = Join-Path $env:APPDATA 'Microsoft\Windows\Recent\CustomDestinations'
+    foreach ($file in Get-ChildItem $folder -Filter '*.customDestinations-ms' -ErrorAction SilentlyContinue) {
+        $bytes = [IO.File]::ReadAllBytes($file.FullName)
+        foreach ($offset in 0, 1) {
+            if ([Text.Encoding]::Unicode.GetString($bytes, $offset, $bytes.Length - $offset).Contains("hop $Sid")) { return $true }
+        }
+    }
+
+    $false
+}
+
 try {
     $b = New-TestAccount 'UhTestB' -Disabled
     $testSids.Add($b.Sid)
@@ -41,6 +69,13 @@ try {
     $testSids.Add($r.Sid)
     $d = New-TestAccount 'UhTestD' -Disabled
     $testSids.Add($d.Sid)
+    # Enabled: a test runs a program as this standard account.
+    $c = New-TestAccount 'UhTestC'
+
+    Invoke-Test 'the release copy offers to install' {
+        Assert-DesktopSession
+        Assert-ReleasePage '^(?=.*Install UserHop [\d.]+\?)(?=.*adds it to PATH)' @('Install')
+    }
 
     Invoke-Test 'install refuses without administrator rights' {
         if (-not (Test-UacElevated)) { Skip-Test 'this account has no unelevated token to run it with' }
@@ -49,7 +84,7 @@ try {
         Assert-Output $result 'Run as administrator'
     }
 
-    Invoke-Test 'install' {
+    Invoke-Test 'install' -Setup {
         Assert-ExitCode (Invoke-Cli @('install')) 0
         foreach ($file in 'UserHop.exe', 'userhop.com') { Assert-True (Test-Path (Join-Path $script:InstallDirectory $file)) "$file in $script:InstallDirectory" }
         Assert-Equal $script:InstallDirectory (Get-ItemProperty 'HKLM:\SOFTWARE\UserHop').InstallDirectory 'InstallDirectory'
@@ -76,6 +111,20 @@ try {
         Assert-True ($result.Output -notmatch 'is missing from|Non-admin accounts can change') "no installation problems, got:`n$($result.Output)"
     }
 
+    Invoke-Test 'the release copy offers reinstall or update by the installed version, and only the installed one when that''s newer' {
+        Assert-DesktopSession
+        $entry = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\UserHop'
+        $installed = (Get-ItemProperty $entry).DisplayVersion
+        try {
+            Assert-ReleasePage 'Reinstall UserHop' @('Reinstall', 'Open the installed UserHop')
+            Set-ItemProperty $entry DisplayVersion '0.0.1'
+            Assert-ReleasePage 'Update UserHop to' @('Update', 'Open the installed UserHop')
+            Set-ItemProperty $entry DisplayVersion '99.0.0'
+            Assert-ReleasePage 'UserHop 99\.0\.0 is already installed' @('Open the installed UserHop') @('Reinstall', 'Update', 'PATH')
+        }
+        finally { Set-ItemProperty $entry DisplayVersion $installed }
+    }
+
     Invoke-Test 'install --add-to-path adds the folder once and keeps the other entries' {
         Assert-ExitCode (Invoke-Cli @('install', '--add-to-path')) 0
         Assert-ExitCode (Invoke-Cli @('install', '--add-to-path')) 0
@@ -86,7 +135,7 @@ try {
         foreach ($entry in $pathBefore.Split(';') | Where-Object { $_ }) { Assert-True ($entries -contains $entry) "Path to keep '$entry'" }
     }
 
-    Invoke-Test 'register-task creates the caller''s task, runnable only by them' {
+    Invoke-Test 'register-task creates the caller''s task, runnable only by them' -Setup {
         Assert-ExitCode (Invoke-App @('register-task', $me, 'user')) 0
         $task = Get-HopTask $me
         Assert-True $task "the task \UserHop\$me"
@@ -104,6 +153,34 @@ try {
         Assert-Equal 'worker $(Arg0)' $xml.Task.Actions.Exec.Arguments 'task arguments'
         Assert-Equal 'HighestAvailable' $xml.Task.Principals.Principal.RunLevel 'run level'
         Assert-Equal 'IgnoreNew' $xml.Task.Settings.MultipleInstancesPolicy 'multiple instances policy'
+    }
+
+    # As when an admin approves the UAC prompt of a standard account's first hop.
+    Invoke-Test 'a SYSTEM task for another account is created only after the approving admin confirms' {
+        Assert-DesktopSession
+        # By automation ID, as the names are translated: 6 is Yes, 7 is No.
+        foreach ($answer in @{ Button = 'CommandButton_7'; ExitCode = 3 }, @{ Button = 'CommandButton_6'; ExitCode = 0 }) {
+            $process = [Diagnostics.Process]::Start($script:InstalledApp, "register-task $($c.Sid) system")
+            try {
+                $dialog = Wait-Page { param($w) $w.Current.ProcessId -eq $process.Id } "Let .*$($c.Name) switch users"
+                Invoke-Element (Find-Element $dialog $answer.Button)
+                Assert-True ($process.WaitForExit(15000)) 'register-task to finish'
+            }
+            finally { if (-not $process.HasExited) { $process.Kill() } }
+            Assert-Equal $answer.ExitCode $process.ExitCode 'register-task exit code'
+            $task = Get-HopTask $c.Sid
+            if ($answer.ExitCode -ne 0) { Assert-True (-not $task) 'no task after No' }
+        }
+
+        Assert-True $task "the task \UserHop\$($c.Sid)"
+        Assert-True (([xml]$task.Xml).Task.Principals.Principal.UserId -in 'S-1-5-18', 'SYSTEM') 'the task to run as SYSTEM'
+    }
+
+    Invoke-Test 'a standard account can''t make its hop task run as itself' {
+        $credential = New-Object pscredential($c.Name, (ConvertTo-SecureString $c.Password -AsPlainText -Force))
+        $result = Invoke-Program (Join-Path $script:InstallDirectory 'userhop.com') @('add', $env:USERNAME, '--run-as', 'me') -Credential $credential
+        Assert-ExitCode $result 1
+        Assert-Output $result 'Standard accounts can''t use --run-as me'
     }
 
     Invoke-Test 'add refuses to run elevated through UAC' {
@@ -124,6 +201,7 @@ try {
         Assert-Equal "hop $($b.Sid)" $shortcut.Arguments 'shortcut arguments'
         Assert-Equal 'Alt+Ctrl+F11' $shortcut.Hotkey 'shortcut hotkey'
         Assert-Equal "Switch to $($b.Name).lnk" (Get-HopRecord $b.Sid).Shortcut 'recorded shortcut name'
+        Assert-True (Test-JumpListHas $b.Sid) "a jump list task for $($b.Name)"
     }
 
     Invoke-Test 'add refuses a hotkey another hop uses' {
@@ -171,6 +249,7 @@ try {
         Assert-HopRequest $removed
         Assert-True (-not (Test-Path (Get-ShortcutPath $b.Name))) 'the shortcut to be gone'
         Assert-True ($null -eq (Get-HopRecord $b.Sid)) 'the hop record to be gone'
+        Assert-True (-not (Test-JumpListHas $b.Sid)) "the jump list task for $($b.Name) to be gone"
     }
 
     Invoke-Test 'install over a running copy moves it aside' {
