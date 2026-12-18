@@ -11,6 +11,13 @@
   <ItemGroup>
     <!-- Load the exe's own imports (bcrypt, crypt32...) from System32 only, not from a download folder. -->
     <LinkerArg Include="/DEPENDENTLOADFLAG:0x800" />
+    <!-- Bound at startup, not on first call: a SYSTEM worker first calls these while acting as the caller,
+         whose drive mappings could redirect a lookup. -->
+    <DirectPInvoke Include="wtsapi32" />
+    <DirectPInvoke Include="advapi32!ImpersonateLoggedOnUser" />
+    <DirectPInvoke Include="advapi32!RevertToSelf" />
+    <NativeLibrary Include="wtsapi32.lib" />
+    <NativeLibrary Include="advapi32.lib" />
   </ItemGroup>
 
   <ItemGroup>

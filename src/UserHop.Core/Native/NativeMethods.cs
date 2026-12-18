@@ -6,6 +6,7 @@ namespace UserHop.Native;
 
 internal static unsafe partial class NativeMethods
 {
+    public const int ErrorAccessDenied = 5;
     public const int ErrorLogonFailure = 1326;
     public const int ErrorCancelled = 1223;
 

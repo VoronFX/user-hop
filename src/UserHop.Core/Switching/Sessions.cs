@@ -41,8 +41,7 @@ internal static class Sessions
     }
 
     // Moves the target's session to the destination: the session on screen, or a Remote Desktop
-    // connection, where Windows decides whether the target may be used remotely. Returns the Win32 error
-    // code, so callers can react to a rejected password.
+    // connection. Returns the Win32 error code, so callers can react to a rejected password.
     public static unsafe int Connect(uint sessionId, uint destinationSessionId, SecretBuffer password) =>
         WTSConnectSession(sessionId, destinationSessionId, password.Pointer, wait: true) ? 0 : Marshal.GetLastPInvokeError();
 

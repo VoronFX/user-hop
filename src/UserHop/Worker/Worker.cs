@@ -164,7 +164,7 @@ internal static class Worker
                 return;
             }
 
-            var result = Connect(sessionId, callerSession, password, runningAsSystem);
+            var result = Connect(caller, target, sessionId, callerSession, password, runningAsSystem);
             if (result == ErrorLogonFailure)
             {
                 password.Dispose();
@@ -174,7 +174,7 @@ internal static class Worker
                     return;
                 }
 
-                result = Connect(sessionId, callerSession, password, runningAsSystem);
+                result = Connect(caller, target, sessionId, callerSession, password, runningAsSystem);
             }
 
             timer.Mark("switch");
@@ -191,12 +191,27 @@ internal static class Worker
         }
     }
 
-    // Moved by SYSTEM, which Windows doesn't ask for the password, a session in a Remote Desktop
-    // connection stays on its lock screen. Moved by the caller with the password, it shows its desktop.
-    private static int Connect(uint sessionId, uint callerSession, SecretBuffer password, bool runningAsSystem) =>
-        runningAsSystem && callerSession != Sessions.ConsoleSessionId
-            ? CallerImpersonation.Run(callerSession, () => Sessions.Connect(sessionId, callerSession, password))
-            : Sessions.Connect(sessionId, callerSession, password);
+    // WTSConnectSession called as SYSTEM skips the password, which leaves a session moved into a Remote
+    // Desktop connection on its lock screen; called as the caller, with the password, it shows the
+    // desktop. If Windows doesn't let the caller make the call, the lock screen still beats no switch.
+    private static int Connect(Account caller, Account target, uint sessionId, uint callerSession, SecretBuffer password, bool runningAsSystem)
+    {
+        if (!runningAsSystem || callerSession == Sessions.ConsoleSessionId)
+        {
+            return Sessions.Connect(sessionId, callerSession, password);
+        }
+
+        var result = CallerImpersonation.Run(callerSession, caller.Sid, () => Sessions.Connect(sessionId, callerSession, password));
+        if (result is { } done && done != ErrorAccessDenied)
+        {
+            return done;
+        }
+
+        AuditLog.Warning(
+            AuditEvent.SwitchedAsSystem,
+            $"{caller.QualifiedName} couldn't switch to {target.QualifiedName} over Remote Desktop with their own rights, so SYSTEM switched, and {target.QualifiedName}'s session shows its lock screen.");
+        return Sessions.Connect(sessionId, callerSession, password);
+    }
 
     private static SecretBuffer? RetryRejected(IWorkerUi ui, Account caller, Account target)
     {

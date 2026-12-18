@@ -1,4 +1,5 @@
-using System.Runtime.InteropServices;
+using System.Security.Principal;
+using static UserHop.Native.NativeMethods;
 using static UserHop.Native.ProcessMethods;
 
 namespace UserHop;
@@ -8,22 +9,30 @@ internal static class CallerImpersonation
 {
     private const int TokenLinkedToken = 19;
 
-    // Runs the action as the session's user, with an administrator's full token: their filtered one
-    // lacks the Administrators group's rights. Returns the action's result, or the Win32 error if acting
-    // as the user failed.
-    public static int Run(uint sessionId, Func<int> action)
+    // Runs the action as the caller, signed in to the session, with an administrator's full token: their
+    // filtered one lacks the Administrators group's rights. Returns the action's result, or null if
+    // UserHop couldn't act as the caller. Throws if someone else is now signed in to the session.
+    public static int? Run(uint sessionId, SecurityIdentifier caller, Func<int> action)
     {
         if (!WTSQueryUserToken(sessionId, out var token))
         {
-            return Marshal.GetLastPInvokeError();
+            return null;
         }
 
         var fullToken = GetLinkedToken(token, TokenLinkedToken, out var linked, nint.Size, out _) ? linked : 0;
         try
         {
+            using (var identity = new WindowsIdentity(token))
+            {
+                if (identity.User != caller)
+                {
+                    throw new UserHopException("Another account is now signed in to the session that asked for the switch.");
+                }
+            }
+
             if (!ImpersonateLoggedOnUser(fullToken != 0 ? fullToken : token))
             {
-                return Marshal.GetLastPInvokeError();
+                return null;
             }
 
             try
@@ -42,10 +51,10 @@ internal static class CallerImpersonation
         {
             if (fullToken != 0)
             {
-                _ = Native.NativeMethods.CloseHandle(fullToken);
+                _ = CloseHandle(fullToken);
             }
 
-            _ = Native.NativeMethods.CloseHandle(token);
+            _ = CloseHandle(token);
         }
     }
 }
