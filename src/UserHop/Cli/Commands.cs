@@ -99,7 +99,7 @@ internal static class Commands
             }
         }
 
-        output.WriteLine($"Saved the password of {target.Name}. 'userhop to {target.Name}' switches without asking for it, after the administrator prompt.");
+        output.WriteLine($"Saved the password of {target.Name}. 'userhop to {target.Name}' run as administrator now switches without asking for it.");
         return 0;
     }
 
@@ -136,7 +136,7 @@ internal static class Commands
     private static int SwitchTo(CliCommand command, TextWriter output)
     {
         var target = Account.Resolve(command.User!);
-        if (command.Password is null && !command.Save && HopConfig.Load() is not null && HopRecords.Contains(target.Sid))
+        if (command.Password is null && !command.Save && Hops.IsSetUp(target))
         {
             try
             {
@@ -151,7 +151,7 @@ internal static class Commands
             }
             catch (UserHopException e) when (e.InnerException is { } inner && TaskScheduler.IsNotFound(inner))
             {
-                // The hop's task is gone, for example after a reinstall: switch as administrator instead.
+                // The task was deleted after the check above: switch as administrator instead.
             }
         }
 
