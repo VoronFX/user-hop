@@ -37,10 +37,10 @@ internal sealed record CliCommand(
                                               --run-as sets what your hop task runs as: me (admins only; their default)
                                               or system. Standard accounts always use system. Changing it clears your
                                               saved passwords.
-          userhop remove <user>               Delete the shortcut and saved password for <user>.
+          userhop remove <user>               Delete the shortcut and saved password for <user>. Also: forget.
           userhop status                      Check the installation (as administrator, also your saved passwords).
           userhop to <user> [--timing] [--password <password>]
-                                              Switch to <user>. --timing prints how long each step took.
+                                              Switch to <user>. Also: hop. --timing prints how long each step took.
                                               Without a hop set up, or with --password, switches once and saves
                                               nothing; that needs administrator rights, like tscon. --password works
                                               only in an administrator terminal, and your shell history keeps it;
@@ -60,7 +60,7 @@ internal sealed record CliCommand(
             return ParseAdd(addTarget, options, args);
         }
 
-        if (args is ["to", var toTarget, .. var toOptions] && IsUserName(toTarget))
+        if (args is ["to" or "hop", var toTarget, .. var toOptions] && IsUserName(toTarget))
         {
             return ParseTo(toTarget, toOptions, args);
         }
@@ -71,7 +71,7 @@ internal sealed record CliCommand(
             ["install"] => new CliCommand(CliVerb.Install),
             ["install", "--add-to-path"] => new CliCommand(CliVerb.Install, AddToPath: true),
             ["uninstall"] => new CliCommand(CliVerb.Uninstall),
-            ["remove", var user] when IsUserName(user) => new CliCommand(CliVerb.Remove, user),
+            ["remove" or "forget", var user] when IsUserName(user) => new CliCommand(CliVerb.Remove, user),
             ["status"] => new CliCommand(CliVerb.Status),
             ["password", var user] when IsUserName(user) => new CliCommand(CliVerb.Password, user),
             ["hook", var kind, var command] => ParseHook(kind, command, null, args),

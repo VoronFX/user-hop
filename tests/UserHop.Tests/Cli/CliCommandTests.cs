@@ -10,7 +10,9 @@ public sealed class CliCommandTests
     [InlineData(CliVerb.Add, "bob", "add", "bob")]
     [InlineData(CliVerb.Remove, "bob", "remove", "bob")]
     [InlineData(CliVerb.Status, null, "status")]
+    [InlineData(CliVerb.Remove, "bob", "forget", "bob")]
     [InlineData(CliVerb.Hop, "bob", "to", "bob")]
+    [InlineData(CliVerb.Hop, "bob", "hop", "bob")]
     [InlineData(CliVerb.Password, "bob", "password", "bob")]
     [InlineData(CliVerb.Hotkey, "bob", "hotkey", "bob", "none")]
     internal void ParsesCommands(CliVerb verb, string? user, params string[] args)

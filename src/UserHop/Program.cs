@@ -89,21 +89,12 @@ internal static class Program
             [SessionHelper.Verb] => SessionHelper.Run(),
             [HopTask.RegisterVerb, var sid, var kind] => TaskRegistration.Run(sid, kind) ? 0 : Elevation.CancelledExitCode,
             [OneTimeHop.Verb, var target] => OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(target), password: null, new StageTimer())),
-
-            // Hop shortcuts and the jump list.
-            ["hop", var target] => RequestHop(Account.Resolve(target)),
             _ => null,
         };
     }
 
-    private static int RequestHop(Account target)
-    {
-        _ = Launcher.Request(WorkerOperation.Hop, target.Sid);
-        return 0;
-    }
-
     private static bool IsInternal(string[] args) =>
-        args is [WorkerRequest.Verb or SessionHelper.Verb or HopTask.RegisterVerb or OneTimeHop.Verb or "hop", ..];
+        args is [WorkerRequest.Verb or SessionHelper.Verb or HopTask.RegisterVerb or OneTimeHop.Verb, ..];
 
     private static void Report(bool toTerminal, string title, string message)
     {
@@ -123,7 +114,7 @@ internal static class Program
         ["uninstall"] => "UserHop couldn't be uninstalled",
         [HopTask.RegisterVerb, ..] => "UserHop couldn't set up your hops",
         ["add" or "password", ..] => "UserHop couldn't save the password",
-        ["remove", ..] => "UserHop couldn't delete the saved password",
+        ["remove" or "forget", ..] => "UserHop couldn't delete the saved password",
         ["to" or "hop" or OneTimeHop.Verb, ..] => "UserHop couldn't switch users",
         _ => "UserHop couldn't do that",
     };

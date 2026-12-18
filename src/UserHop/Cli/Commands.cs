@@ -44,20 +44,27 @@ internal static class Commands
         }
     }
 
-    // Through the caller's task when they have one; otherwise, or with --password, once without saving.
+    // Through the caller's task when they have a hop; otherwise, or with --password, once without saving.
     private static int SwitchTo(CliCommand command, TextWriter output)
     {
         var target = Account.Resolve(command.User!);
-        if (command.Password is null && Hops.IsSetUp(target))
+        if (command.Password is null && HopConfig.Load() is not null && HopRecords.Contains(target.Sid))
         {
-            var launcher = Launcher.Request(WorkerOperation.Hop, target.Sid);
-            if (command.Timing)
+            try
             {
-                output.WriteLine($"Launcher: {launcher}. Task start requested at {DateTime.Now:HH:mm:ss.fff}.");
-                output.WriteLine("The worker's timings are in the Application event log: source UserHop, event 1000.");
-            }
+                var launcher = Launcher.Request(WorkerOperation.Hop, target.Sid);
+                if (command.Timing)
+                {
+                    output.WriteLine($"Launcher: {launcher}. Task start requested at {DateTime.Now:HH:mm:ss.fff}.");
+                    output.WriteLine("The worker's timings are in the Application event log: source UserHop, event 1000.");
+                }
 
-            return 0;
+                return 0;
+            }
+            catch (UserHopException e) when (e.InnerException is { } inner && TaskScheduler.IsNotFound(inner))
+            {
+                // The hop's task is gone, for example after a reinstall: switch once instead.
+            }
         }
 
         OneTimeResult result;
