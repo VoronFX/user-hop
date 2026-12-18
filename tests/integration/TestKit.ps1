@@ -764,7 +764,8 @@ Set-ItemProperty 'HKLM:\SOFTWARE\UserHop\Secrets\$Owner' -Name '$Target' -Value 
     $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -EncodedCommand $encoded"
     $task = Get-TemporaryTaskName Plant
     Register-ScheduledTask -TaskName $task -Action $action -Principal (Get-SystemPrincipal) -Force | Out-Null
-    # Task Scheduler records run times to the second, and a reused task keeps its last result until it runs.
+    # Task Scheduler records run times to the second, and a reused task keeps its last result until it
+    # runs. The state and the result are read separately, so a finished state can come with "running".
     $started = (Get-Date).AddSeconds(-1)
     Start-ScheduledTask -TaskName $task
     $deadline = (Get-Date).AddSeconds(30)
@@ -772,7 +773,7 @@ Set-ItemProperty 'HKLM:\SOFTWARE\UserHop\Secrets\$Owner' -Name '$Target' -Value 
         if ((Get-Date) -gt $deadline) { throw 'Saving the wrong password as SYSTEM didn''t finish.' }
         Start-Sleep -Milliseconds 300
         $info = Get-ScheduledTaskInfo -TaskName $task
-    } while ((Get-ScheduledTask -TaskName $task).State -ne 'Ready' -or $info.LastRunTime -lt $started -or $info.LastTaskResult -eq 267011)
+    } while ((Get-ScheduledTask -TaskName $task).State -ne 'Ready' -or $info.LastRunTime -lt $started -or $info.LastTaskResult -in 267009, 267011)
 
     Assert-Equal 0 $info.LastTaskResult 'result of saving the wrong password as SYSTEM'
 }
