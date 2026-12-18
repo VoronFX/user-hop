@@ -6,6 +6,7 @@
 # test hop also deletes older "Switch to <Target>" shortcuts in Start and on the desktop.
 # For SYSTEM-task tests the password goes into UserHop's unelevated helper, as it does for standard
 # accounts in real use: any program running as this account could read it there. Run it in a clean session.
+# On Windows 11 outside a VM, typing into prompts needs -AllowRealPc (see Test-PromptOwner in TestKit.ps1).
 # -Cleanup only removes what an interrupted run left behind.
 param(
     [string]$Target,
@@ -13,10 +14,12 @@ param(
     [securestring]$TargetPassword,
     [string]$Release = (Join-Path $PSScriptRoot '..\..\artifacts\win-x64\UserHop'),
     [string]$Only,
+    [switch]$AllowRealPc,
     [switch]$Cleanup)
 
 . (Join-Path $PSScriptRoot 'TestKit.ps1')
 $script:TestFilter = $Only
+$script:BrokerPromptsAllowed = (Test-VirtualMachine) -or $AllowRealPc
 
 $script:Cli = (Resolve-Path (Join-Path $Release 'userhop.com')).Path
 $script:InstallDirectory = Join-Path $env:ProgramFiles 'UserHop'
@@ -38,6 +41,7 @@ $mySession = [long][UserHopTestNative]::CurrentSessionId()
 $targetSid = Get-Sid $Target
 if ($mySession -ne (Get-ConsoleSession)) { Stop-Run 'Run the tests from the account on screen.' }
 if ([UserHopTestNative]::FindSession($Target) -lt 0) { Stop-Run "$Target isn't signed in. Sign in as $Target, switch back, and run the tests again." }
+if (-not (Test-AdministratorAccount $Target)) { Write-Host "$Target isn't an administrator, so the tests can't check that hops show its desktop rather than its lock screen." -ForegroundColor Yellow }
 
 # Each wrong password the tests plant is followed by the right one, which resets Windows' count of failed
 # sign-ins, so runs don't add up toward a lockout.

@@ -1,8 +1,9 @@
-# Hops made over Remote Desktop: the target's session moves into the connection while the PC's screen
-# stays on the sign-in screen, a signed-out target gets a message instead, and what Windows does with a
-# target outside Remote Desktop Users, from both task kinds.
+# Hops made over Remote Desktop: the target's session moves into the connection, onto its desktop, while
+# the PC's screen stays on the sign-in screen; a signed-out target gets a message instead; and Windows
+# lets in a target outside Remote Desktop Users, from both task kinds.
 # Run it as administrator in a Remote Desktop session of this account, with the target and the outsider
-# signed in on the PC and UserHop not installed. Types both passwords only into UserHop's prompts.
+# signed in on the PC and UserHop not installed. Types both passwords only into UserHop's prompts; on
+# Windows 11 outside a VM, that needs -AllowRealPc (see Test-PromptOwner in TestKit.ps1).
 # -Cleanup only removes what an interrupted run left behind.
 param(
     [string]$Target,
@@ -12,12 +13,14 @@ param(
     [securestring]$OutsiderPassword,
     [string]$Release = (Join-Path $PSScriptRoot '..\..\artifacts\win-x64\UserHop'),
     [string]$Only,
-    # Where Invoke-VmTests.ps1 watches for requests to connect this account again over Remote Desktop.
-    [string]$ReconnectFolder,
+    # Where Invoke-VmTests.ps1 takes requests to connect over Remote Desktop.
+    [string]$ConnectFolder,
+    [switch]$AllowRealPc,
     [switch]$Cleanup)
 
 . (Join-Path $PSScriptRoot 'TestKit.ps1')
 $script:TestFilter = $Only
+$script:BrokerPromptsAllowed = (Test-VirtualMachine) -or $AllowRealPc
 
 $script:Cli = (Resolve-Path (Join-Path $Release 'userhop.com')).Path
 $script:InstallDirectory = Join-Path $env:ProgramFiles 'UserHop'
@@ -68,16 +71,7 @@ function Wait-InConnection([string]$Name, [int]$TimeoutSeconds = 20) {
 # Invoke-VmTests.ps1 when that runs the suite, otherwise by asking.
 function Restore-Connection {
     if ([UserHopTestNative]::StationName([int]$mySession) -like 'RDP-Tcp*' -and [UserHopTestNative]::InputDesktopName() -eq 'Default') { return }
-    if ($ReconnectFolder) {
-        Set-Content "$ReconnectFolder\reconnect.request" ''
-        $deadline = (Get-Date).AddMinutes(3)
-        while (-not (Test-Path "$ReconnectFolder\reconnect.done")) {
-            if ((Get-Date) -gt $deadline) { throw 'The Remote Desktop connection wasn''t made again.' }
-            Start-Sleep -Milliseconds 500
-        }
-
-        Remove-Item "$ReconnectFolder\reconnect.done"
-    }
+    if ($ConnectFolder) { Request-Connection $ConnectFolder $env:USERNAME }
     else { $null = Read-Host "Connect to this PC over Remote Desktop as $env:USERNAME again, then press Enter here" }
     $script:Station = [UserHopTestNative]::StationName([int]$mySession)
     Assert-True ($script:Station -like 'RDP-Tcp*' -and [UserHopTestNative]::InputDesktopName() -eq 'Default') "this account's desktop back in a Remote Desktop connection, got '$($script:Station)'"
@@ -108,26 +102,28 @@ try {
 
     Invoke-RemoteTest 'a hop from either task kind brings the target''s desktop into the connection; the PC''s screen stays on the sign-in screen' {
         $problems = New-Object System.Collections.Generic.List[string]
-        foreach ($kind in 'user', 'system') {
-            Set-TaskKind $kind
-            $since = Get-Date
-            Invoke-Hop
-            # Changing the task kind cleared the saved password: the SYSTEM task asks for it again.
-            if ($kind -eq 'system') { Submit-PasswordPrompt -From Helper }
-            $moved = Wait-InConnection $Target
-            $console = Get-ConsoleSession
-            $onScreen = if ($console -ge 0) { [UserHopTestNative]::SessionUserName([int]$console) } else { '' }
-            # Winlogon would mean the target's lock screen, which asks for the password the hop saves typing.
-            $desktop = if ($moved) { Invoke-AsAdmin $Target ". '$(Join-Path $PSScriptRoot 'TestKit.ps1')'; [UserHopTestNative]::InputDesktopName()" } else { '' }
-            Restore-Connection
-            Write-Host "      $kind task: moved $moved, $Target's input desktop '$desktop', on the PC's screen '$onScreen'"
-            if (-not $moved) { $problems.Add("$kind task: $Target's session didn't move into the connection") }
-            elseif ($desktop -ne 'Default') { $problems.Add("$kind task: $Target's input desktop is '$desktop', not its desktop") }
-            if ($onScreen) { $problems.Add("$kind task: $onScreen's desktop is on the PC's screen") }
-            if (-not (@(Get-UserHopEvents $since | ForEach-Object Id) -contains 1000)) { $problems.Add("$kind task: no event 1000") }
+        try {
+            foreach ($kind in 'user', 'system') {
+                Set-TaskKind $kind
+                $since = Get-Date
+                Invoke-Hop
+                # Changing the task kind cleared the saved password: the SYSTEM task asks for it again.
+                if ($kind -eq 'system') { Submit-PasswordPrompt -From Helper }
+                $moved = Wait-InConnection $Target
+                $console = Get-ConsoleSession
+                $onScreen = if ($console -ge 0) { [UserHopTestNative]::SessionUserName([int]$console) } else { '' }
+                $onDesktop = $moved -and (Test-OnDesktop $Target)
+                Restore-Connection
+                Write-Host "      $kind task: moved $moved, on $Target's desktop $onDesktop, on the PC's screen '$onScreen'"
+                if (-not $moved) { $problems.Add("$kind task: $Target's session didn't move into the connection") }
+                elseif (-not $onDesktop) { $problems.Add("$kind task: $Target's session shows its lock screen, not its desktop") }
+                if ($onScreen) { $problems.Add("$kind task: $onScreen's desktop is on the PC's screen") }
+                if (-not (@(Get-UserHopEvents $since | ForEach-Object Id) -contains 1000)) { $problems.Add("$kind task: no event 1000") }
+                if (@(Get-UserHopEvents $since | ForEach-Object Id) -contains 1008) { $problems.Add("$kind task: SYSTEM made the switch (event 1008)") }
+            }
         }
+        finally { Set-TaskKind 'user' }
 
-        Set-TaskKind 'user'
         Assert-True ($problems.Count -eq 0) ($problems -join '; ')
     }
 
@@ -139,22 +135,24 @@ try {
         Assert-Equal $script:Station ([UserHopTestNative]::StationName([int]$mySession)) 'this session''s connection'
     }
 
-    # Windows decides when the session moves; the manual tests only ask to note what it does.
-    Invoke-RemoteTest "Windows' decision for a target outside Remote Desktop Users, from both task kinds" {
-        foreach ($kind in 'user', 'system') {
-            Set-TaskKind $kind
-            if ($kind -eq 'user') { Add-TestHop $Outsider $outsiderPassword }
-            Invoke-Hop $outsiderSid
-            # Changing the task kind cleared the saved password: the SYSTEM task asks for it again.
-            if ($kind -eq 'system') { Submit-PasswordPrompt $outsiderPassword -From Helper }
-            $moved = Wait-InConnection $Outsider 15
-            $message = if ($moved) { $null } else { Find-Window $isMessage -TimeoutSeconds 5 }
-            $outcome = if ($moved) { 'switched into the connection' } elseif ($message) { "refused: $(Get-Texts $message)" } else { $null }
-            if ($message) { Close-Message $message }
-            Restore-Connection
-            Write-Host "      $kind task: $outcome"
-            Assert-True $outcome "a switch or a message from the $kind task"
+    # Windows checks Remote Desktop Users when someone signs in, not when a session moves; the docs say so.
+    Invoke-RemoteTest 'a hop brings in a target outside Remote Desktop Users, from both task kinds' {
+        try {
+            foreach ($kind in 'user', 'system') {
+                Set-TaskKind $kind
+                if ($kind -eq 'user') { Add-TestHop $Outsider $outsiderPassword }
+                Invoke-Hop $outsiderSid
+                # Changing the task kind cleared the saved password: the SYSTEM task asks for it again.
+                if ($kind -eq 'system') { Submit-PasswordPrompt $outsiderPassword -From Helper }
+                $moved = Wait-InConnection $Outsider 15
+                $message = if ($moved) { $null } else { Find-Window $isMessage -TimeoutSeconds 5 }
+                $refusal = if ($message) { Get-Texts $message } else { 'nothing' }
+                if ($message) { Close-Message $message }
+                Restore-Connection
+                Assert-True $moved "$Outsider's session in the connection from the $kind task; instead: $refusal"
+            }
         }
+        finally { Set-TaskKind 'user' }
     }
 }
 catch {

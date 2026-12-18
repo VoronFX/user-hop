@@ -1,5 +1,7 @@
 # Helpers shared by the integration suites. They drive the published userhop.com and UserHop.exe and
 # check the results in the registry, Task Scheduler and the file system.
+# Dot-source it into a suite only, and call its functions from that suite: they read the suite's script
+# variables ($script:..., $me, $targetSid), which PowerShell looks up in whichever script is running.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -137,7 +139,8 @@ public static class UserHopTestNative
     [DllImport("user32.dll")]
     static extern bool CloseDesktop(IntPtr desktop);
 
-    // The desktop that takes input in this session: "Default", or "Winlogon" while it's locked.
+    // The desktop that takes input in this session: "Default", or while it's locked, the Winlogon desktop,
+    // which only SYSTEM may open, so others get "unavailable (5)".
     public static string InputDesktopName()
     {
         var desktop = OpenInputDesktop(0, false, 0x0001);
@@ -190,6 +193,9 @@ $script:Results = New-Object System.Collections.Generic.List[object]
 # A suite's -Only pattern: tests whose names don't match it don't run, except the -Setup ones that
 # later tests build on.
 $script:TestFilter = $null
+
+# Whether a password may be typed into a prompt drawn by Windows 11's credential broker; see Test-PromptOwner.
+$script:BrokerPromptsAllowed = $false
 
 function Invoke-Test([string]$Name, [scriptblock]$Body, [switch]$Setup) {
     if ($script:TestFilter -and -not $Setup -and $Name -notmatch $script:TestFilter) { return }
@@ -295,13 +301,18 @@ function Invoke-Program([string]$Path, [string[]]$Arguments = @(), [string]$Inpu
     [pscustomobject]@{ ExitCode = $process.ExitCode; Output = ($stdout.Result + $stderr.Result).Trim() }
 }
 
-# Two folders: scripts the suite runs go where only administrators can write, so no unelevated program
-# can swap them; outputs of unelevated steps go where the user can write.
+# Three folders: scripts the suite runs go where only administrators can write, so no unelevated program
+# can swap them; outputs of unelevated steps go where the user can write; and what elevated steps and
+# SYSTEM read and write, including a copy of this kit, goes where only administrators and SYSTEM can read.
 function New-TestFolders {
     $name = "UserHopTests-$([Guid]::NewGuid().ToString('N'))"
     $security = New-Object Security.AccessControl.DirectorySecurity
     $security.SetSecurityDescriptorSddlForm("O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value))")
     $script:ScriptDirectory = [IO.Directory]::CreateDirectory((Join-Path $env:ProgramData $name), $security).FullName
+    $security.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')
+    $script:SystemDirectory = [IO.Directory]::CreateDirectory((Join-Path $script:ScriptDirectory 'system'), $security).FullName
+    $script:KitCopy = Join-Path $script:SystemDirectory 'TestKit.ps1'
+    Copy-Item (Join-Path $PSScriptRoot 'TestKit.ps1') $script:KitCopy
     $script:WorkDirectory = (New-Item -ItemType Directory (Join-Path $env:TEMP $name)).FullName
 }
 
@@ -311,46 +322,151 @@ function Remove-TestFolders {
     if ($script:WorkDirectory -and (Test-Path $script:WorkDirectory)) { & "$env:SystemRoot\System32\cmd.exe" /d /c rmdir /s /q "$script:WorkDirectory" }
 }
 
-# Runs PowerShell code without administrator rights and returns its output and $LASTEXITCODE. From a
-# UAC-elevated process that takes a scheduled task with the limited token in this session; otherwise this
-# process has no rights to shed and runs it in a child process.
-function Invoke-AsUser([string]$Code, [int]$TimeoutSeconds = 60) {
+function Test-VirtualMachine { (Get-CimInstance Win32_ComputerSystem).Model -match 'Virtual Machine|VirtualBox|VMware' }
+
+# Quotes text for a single-quoted string in generated PowerShell code.
+function ConvertTo-Literal([string]$Text) { "'" + ($Text -replace "'", "''") + "'" }
+
+# Starts a process as SYSTEM on another session's desktop, as PsExec -s -i does, for steps that must act
+# where the session's own programs can't. Compiled by the SYSTEM step that uses it.
+$script:SessionLauncherCode = @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+public static class SessionLauncher
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct StartupInfo
+    {
+        public int Size;
+        public string Reserved, Desktop, Title;
+        public int X, Y, Width, Height, XChars, YChars, FillAttribute, Flags;
+        public short ShowWindow, Reserved2;
+        public IntPtr Reserved3, Input, Output, Error;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ProcessInformation
+    {
+        public IntPtr Process, Thread;
+        public int ProcessId, ThreadId;
+    }
+
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool DuplicateTokenEx(IntPtr token, int access, IntPtr attributes, int level, int type, out IntPtr duplicate);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(IntPtr token, int infoClass, ref int value, int length);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool CreateProcessAsUser(IntPtr token, string application, string commandLine, IntPtr processAttributes, IntPtr threadAttributes,
+        bool inheritHandles, int flags, IntPtr environment, string directory, ref StartupInfo startup, out ProcessInformation information);
+    [DllImport("kernel32.dll")] static extern int WaitForSingleObject(IntPtr handle, int milliseconds);
+    [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process, int exitCode);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+
+    // Runs a command line as SYSTEM on the session's desktop and waits for it.
+    public static void Run(int sessionId, string commandLine, int timeoutMilliseconds)
+    {
+        IntPtr token, primary;
+        if (!OpenProcessToken(GetCurrentProcess(), 0xF01FF, out token)) throw new Win32Exception();
+        try
+        {
+            if (!DuplicateTokenEx(token, 0xF01FF, IntPtr.Zero, 2, 1, out primary)) throw new Win32Exception();
+        }
+        finally { CloseHandle(token); }
+
+        try
+        {
+            if (!SetTokenInformation(primary, 12, ref sessionId, 4)) throw new Win32Exception();
+            var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)), Desktop = @"winsta0\default" };
+            ProcessInformation process;
+            if (!CreateProcessAsUser(primary, null, commandLine, IntPtr.Zero, IntPtr.Zero, false, 0x08000000, IntPtr.Zero, null, ref startup, out process)) throw new Win32Exception();
+            if (WaitForSingleObject(process.Process, timeoutMilliseconds) != 0) TerminateProcess(process.Process, 1);
+            CloseHandle(process.Process);
+            CloseHandle(process.Thread);
+        }
+        finally { CloseHandle(primary); }
+    }
+}
+'@
+
+# Runs PowerShell code as a scheduled task's principal and returns its exit code and output. The code
+# goes in $ScriptFolder, which the principal must be able to read, its results in $OutputFolder, which it
+# must be able to write. With -Session, a SYSTEM task starts it as SYSTEM in that session instead. With
+# no principal, it runs in a child process of this one.
+function Invoke-Step([string]$Code, $Principal, [string]$ScriptFolder, [string]$OutputFolder, [long]$Session = -1, [int]$TimeoutSeconds = 60) {
     $id = [Guid]::NewGuid().ToString('N')
-    $output = New-Item -ItemType Directory (Join-Path $script:WorkDirectory $id)
-    $runner = Join-Path $script:ScriptDirectory "$id.ps1"
-    Set-Content $runner -Encoding UTF8 -Value @"
+    $output = (New-Item -ItemType Directory (Join-Path $OutputFolder $id)).FullName
+    $step = Join-Path $ScriptFolder "$id.ps1"
+    Set-Content $step -Encoding UTF8 -Value @"
 `$global:LASTEXITCODE = 0
-`$text = & { $Code } 2>&1 | Out-String -Width 4096
+try { `$text = & { $Code } 2>&1 | Out-String -Width 4096 }
+catch { `$text = "Failed: `$(`$_.Exception.Message)"; `$global:LASTEXITCODE = 99 }
 Set-Content -LiteralPath '$output\output.txt' -Value `$text -Encoding UTF8
 Set-Content -LiteralPath '$output\exit.txt' -Value `$LASTEXITCODE
 "@
     $powershell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-    if (Test-UacElevated) {
-        $name = "UserHopTests-$id"
-        $action = New-ScheduledTaskAction -Execute $powershell -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`""
-        $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-        Register-ScheduledTask -TaskName $name -Action $action -Principal $principal | Out-Null
-        try {
-            Start-ScheduledTask -TaskName $name
-            $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-            while (-not (Test-Path "$output\exit.txt")) {
-                if ((Get-Date) -gt $deadline) {
-                    # Ends the step's processes; only here, as a finished step may have started hooks.
-                    Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-                    throw "An unelevated step didn't finish within $TimeoutSeconds seconds."
-                }
+    $run = $step
+    if ($Session -ge 0) {
+        $run = Join-Path $ScriptFolder "$id-launch.ps1"
+        Set-Content $run -Encoding UTF8 -Value @"
+Add-Type -TypeDefinition @'
+$($script:SessionLauncherCode)
+'@
+try { [SessionLauncher]::Run($Session, '"$powershell" -NoProfile -ExecutionPolicy Bypass -File "$step"', $($TimeoutSeconds * 1000)) }
+catch { Set-Content -LiteralPath '$output\output.txt' -Value "Couldn't start the step: `$(`$_.Exception.Message)"; Set-Content -LiteralPath '$output\exit.txt' -Value 98 }
+"@
+        $Principal = Get-SystemPrincipal
+    }
 
-                Start-Sleep -Milliseconds 200
+    try {
+        if ($Principal) {
+            $name = "UserHopTests-$id"
+            $action = New-ScheduledTaskAction -Execute $powershell -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$run`""
+            Register-ScheduledTask -TaskName $name -Action $action -Principal $Principal | Out-Null
+            try {
+                Start-ScheduledTask -TaskName $name
+                $deadline = (Get-Date).AddSeconds($TimeoutSeconds + 15)
+                while (-not (Test-Path "$output\exit.txt")) {
+                    if ((Get-Date) -gt $deadline) {
+                        # Ends the step's processes; only here, as a finished step may have started hooks.
+                        Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+                        throw "A step didn't finish within $TimeoutSeconds seconds."
+                    }
+
+                    Start-Sleep -Milliseconds 200
+                }
             }
+            finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
         }
-        finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
+        else { $null = Invoke-Program $powershell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $run) -TimeoutSeconds $TimeoutSeconds }
     }
-    else {
-        $null = Invoke-Program $powershell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $runner) -TimeoutSeconds $TimeoutSeconds
-    }
+    finally { Remove-Item $step, $run -ErrorAction SilentlyContinue }
 
     Start-Sleep -Milliseconds 200
+    if (-not (Test-Path "$output\exit.txt")) { return [pscustomobject]@{ ExitCode = 98; Output = 'The step left no result.' } }
     [pscustomobject]@{ ExitCode = [int](Get-Content "$output\exit.txt" -Raw).Trim(); Output = (Get-Content "$output\output.txt" -Raw).Trim() }
+}
+
+# Runs PowerShell code without administrator rights and returns its output and $LASTEXITCODE. From a
+# UAC-elevated process that takes a scheduled task with the limited token in this session; otherwise this
+# process has no rights to shed and runs it in a child process.
+function Invoke-AsUser([string]$Code, [int]$TimeoutSeconds = 60) {
+    $principal = if (Test-UacElevated) {
+        New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
+    }
+    Invoke-Step $Code $principal $script:ScriptDirectory $script:WorkDirectory -TimeoutSeconds $TimeoutSeconds
+}
+
+# Runs PowerShell code as another signed-in administrator, elevated, in that account's session.
+function Invoke-AsAdmin([string]$Account, [string]$Code, [int]$TimeoutSeconds = 60) {
+    $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$Account" -LogonType Interactive -RunLevel Highest
+    Invoke-Step $Code $principal $script:SystemDirectory $script:SystemDirectory -TimeoutSeconds $TimeoutSeconds
+}
+
+# Runs PowerShell code as SYSTEM in another session.
+function Invoke-AsSystemIn([long]$Session, [string]$Code, [int]$TimeoutSeconds = 120) {
+    Invoke-Step $Code $null $script:SystemDirectory $script:SystemDirectory -Session $Session -TimeoutSeconds $TimeoutSeconds
 }
 
 # userhop.com without administrator rights: add, remove and hotkey refuse to run elevated through UAC.
@@ -399,7 +515,10 @@ function Find-Windows([scriptblock]$Match) {
         }
     }
 
-    @($windows | Where-Object { try { & $Match $_ } catch { $false } })
+    @($windows | Where-Object {
+        try { & $Match $_ }
+        catch { if ($_.Exception.GetBaseException() -is [Windows.Automation.ElementNotAvailableException]) { $false } else { throw } }
+    })
 }
 
 function Find-Window([scriptblock]$Match, [int]$TimeoutSeconds = 15) {
@@ -491,44 +610,36 @@ function Remove-TemporaryTasks {
     foreach ($task in (Get-TemporaryTaskName Move), (Get-TemporaryTaskName Plant)) { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue }
 }
 
+# Asks Invoke-VmTests.ps1, which watches the folder, to connect to this PC over Remote Desktop as the
+# account after closing the connection it has open; with no account, only to close it. Waits until done.
+function Request-Connection([string]$Folder, [string]$Account) {
+    Set-Content "$Folder\connect.request" $Account
+    $deadline = (Get-Date).AddMinutes(3)
+    while (-not (Test-Path "$Folder\connect.done")) {
+        if ((Get-Date) -gt $deadline) { throw "The Remote Desktop connection as '$Account' wasn't made." }
+        Start-Sleep -Milliseconds 500
+    }
+
+    Remove-Item "$Folder\connect.done"
+}
 function Assert-Events([datetime]$Since, [int[]]$Ids) {
     Start-Sleep -Milliseconds 500
     $logged = @(Get-UserHopEvents $Since | ForEach-Object Id)
     foreach ($id in $Ids) { Assert-True ($logged -contains $id) "event $id, got $($logged -join ', ')" }
 }
 
-# Runs PowerShell code as another signed-in administrator, elevated, in that account's session, and
-# returns its output.
-function Invoke-AsAdmin([string]$Account, [string]$Code, [int]$TimeoutSeconds = 60) {
-    $id = [Guid]::NewGuid().ToString('N')
-    $folder = (New-Item -ItemType Directory (Join-Path $script:ScriptDirectory $id)).FullName
-    Set-Content "$folder\step.ps1" -Encoding UTF8 -Value @"
-`$text = & { $Code } 2>&1 | Out-String -Width 4096
-Set-Content -LiteralPath '$folder\output.txt' -Value `$text -Encoding UTF8
-"@
-    $name = "UserHopTests-$id"
-    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$folder\step.ps1`""
-    $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$Account" -LogonType Interactive -RunLevel Highest
-    Register-ScheduledTask -TaskName $name -Action $action -Principal $principal | Out-Null
-    try {
-        Start-ScheduledTask -TaskName $name
-        $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-        while (-not (Test-Path "$folder\output.txt")) {
-            if ((Get-Date) -gt $deadline) { throw "A step as $Account didn't finish within $TimeoutSeconds seconds." }
-            Start-Sleep -Milliseconds 300
-        }
-    }
-    finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
-
-    Start-Sleep -Milliseconds 200
-    (Get-Content "$folder\output.txt" -Raw).Trim()
-}
+function Test-AdministratorAccount([string]$Account) { [bool](Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.Name -like "*\$Account" }) }
 
 # Whether the account's session shows its desktop rather than its lock screen, which would ask for the
-# password a hop saves typing. Only for administrators; null for others.
+# password a hop saves typing; read for a few seconds, as the screen settles after a switch. Only for
+# administrators; null for others.
 function Test-OnDesktop([string]$Account) {
-    if (-not (Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.Name -like "*\$Account" })) { return $null }
-    (Invoke-AsAdmin $Account ". '$(Join-Path $PSScriptRoot 'TestKit.ps1')'; [UserHopTestNative]::InputDesktopName()") -eq 'Default'
+    if (-not (Test-AdministratorAccount $Account)) { return $null }
+    $deadline = (Get-Date).AddSeconds(5)
+    do {
+        if ((Invoke-AsAdmin $Account ". $(ConvertTo-Literal $script:KitCopy); [UserHopTestNative]::InputDesktopName()").Output -eq 'Default') { return $true }
+    } while ((Get-Date) -lt $deadline)
+    $false
 }
 
 # --- Prompts and messages -------------------------------------------------------------------------
@@ -552,23 +663,25 @@ function Test-CommandLine($Process, [string]$Arguments) {
 # Any program running as this account can start the installed UserHop.exe ui itself and show a genuine
 # UserHop prompt. So the prompt must come from the process that asks for this run: the elevated worker
 # of a task running as this account, or for a SYSTEM task the helper started by the SYSTEM worker for
-# this account. Unelevated programs can't start or fake either. A standard account can't see the
-# SYSTEM worker, so from one (Any) only the window's program is checked.
+# this account. Unelevated programs can't start or fake either.
 # Windows 11 draws the prompt in its own credential broker, which doesn't record who asked. Then the
-# process that asks for this run must be waiting, which narrows a look-alike to one shown at that moment.
+# broker must be Windows' own and the only one in the session, started after the process that asks for
+# this run, which must still be there. A program of this account could still hold back the real prompt
+# and show its own, so outside a VM the suites only accept it with -AllowRealPc.
 function Test-PromptOwner($Window, [string]$From) {
     $owner = Get-ProcessInfo $Window.Current.ProcessId
-    # A standard account can't read the broker's path, only its name.
-    if ($owner -and $owner.Name -eq 'CredentialUIBroker.exe' -and $owner.ExecutablePath -in $null, "$env:SystemRoot\System32\CredentialUIBroker.exe") {
-        return [bool](Get-CimInstance Win32_Process -Filter "Name = 'UserHop.exe'" | Where-Object { Test-Requester $_ $From })
+    if ($owner -and $owner.Name -eq 'CredentialUIBroker.exe' -and [Environment]::OSVersion.Version.Build -ge 22000) {
+        if (-not $script:BrokerPromptsAllowed) { return $false }
+        $brokers = @(Get-CimInstance Win32_Process -Filter "Name = 'CredentialUIBroker.exe' AND SessionId = $($owner.SessionId)")
+        $requester = Get-CimInstance Win32_Process -Filter "Name = 'UserHop.exe'" | Where-Object { Test-Requester $_ $From } | Select-Object -First 1
+        return $owner.ExecutablePath -eq "$env:SystemRoot\System32\CredentialUIBroker.exe" -and $brokers.Count -eq 1 -and
+            $requester -and $owner.CreationDate -gt $requester.CreationDate
     }
 
-    if ($From -eq 'Any') { return Test-UserHopWindow $Window }
     Test-Requester $owner $From
 }
 
 function Test-Requester($Process, [string]$From) {
-    if ($From -eq 'Any') { return $Process.SessionId -eq [UserHopTestNative]::CurrentSessionId() }
     if ($From -eq 'Worker') {
         return (Test-CommandLine $Process 'worker\s') -and [UserHopTestNative]::IsProcessElevated($Process.ProcessId)
     }
@@ -578,9 +691,8 @@ function Test-Requester($Process, [string]$From) {
         $worker.SessionId -eq 0 -and (Invoke-CimMethod -InputObject $worker -MethodName GetOwnerSid).Sid -eq 'S-1-5-18'
 }
 
-# From: Worker for a task running as this account, Helper for a SYSTEM task, Any from a standard
-# account. The helper shows its prompt in about 0.3 seconds, but UI Automation calls into it have taken
-# up to 25 seconds.
+# From: Worker for a task running as this account, Helper for a SYSTEM task. The helper shows its prompt
+# in about 0.3 seconds, but UI Automation calls into it have taken up to 25 seconds.
 function Wait-PasswordPrompt([string]$From = 'Worker') {
     $prompt = Find-Window $isPrompt -TimeoutSeconds $(if ($From -eq 'Worker') { 15 } else { 60 })
     Assert-True $prompt 'a password prompt'
@@ -589,7 +701,8 @@ function Wait-PasswordPrompt([string]$From = 'Worker') {
     Assert-Equal 1 $prompts.Count 'password prompts on screen'
     $owner = Get-ProcessInfo $prompts[0].Current.ProcessId
     $userHop = @(Get-CimInstance Win32_Process -Filter "Name = 'UserHop.exe'" | ForEach-Object { "$($_.ProcessId) in session $($_.SessionId): $($_.CommandLine)" }) -join '; '
-    Assert-True (Test-PromptOwner $prompts[0] $From) "the prompt to come from UserHop's $($From.ToLower()) for this run; it came from $($owner.Name) ($($owner.ExecutablePath)): $($owner.CommandLine). UserHop processes: $userHop"
+    $hint = if ($owner -and $owner.Name -eq 'CredentialUIBroker.exe' -and -not $script:BrokerPromptsAllowed) { ' Windows 11 shows it in its credential broker, which can''t be tied to UserHop; run the tests in a VM, or pass -AllowRealPc.' } else { '' }
+    Assert-True (Test-PromptOwner $prompts[0] $From) "the prompt to come from UserHop's $($From.ToLower()) for this run; it came from $($owner.Name) ($($owner.ExecutablePath)): $($owner.CommandLine). UserHop processes: $userHop.$hint"
     $prompts[0]
 }
 
@@ -647,15 +760,19 @@ Set-ItemProperty 'HKLM:\SOFTWARE\UserHop\Secrets\$Owner' -Name '$Target' -Value 
 
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($plant))
     $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -EncodedCommand $encoded"
-    Register-ScheduledTask -TaskName (Get-TemporaryTaskName Plant) -Action $action -Principal (Get-SystemPrincipal) -Force | Out-Null
-    Start-ScheduledTask -TaskName (Get-TemporaryTaskName Plant)
+    $task = Get-TemporaryTaskName Plant
+    Register-ScheduledTask -TaskName $task -Action $action -Principal (Get-SystemPrincipal) -Force | Out-Null
+    # Task Scheduler records run times to the second, and a reused task keeps its last result until it runs.
+    $started = (Get-Date).AddSeconds(-1)
+    Start-ScheduledTask -TaskName $task
     $deadline = (Get-Date).AddSeconds(30)
-    while ((Get-ScheduledTask -TaskName (Get-TemporaryTaskName Plant)).State -ne 'Ready' -or (Get-ScheduledTaskInfo -TaskName (Get-TemporaryTaskName Plant)).LastTaskResult -eq 267011) {
+    do {
         if ((Get-Date) -gt $deadline) { throw 'Saving the wrong password as SYSTEM didn''t finish.' }
         Start-Sleep -Milliseconds 300
-    }
+        $info = Get-ScheduledTaskInfo -TaskName $task
+    } while ((Get-ScheduledTask -TaskName $task).State -ne 'Ready' -or $info.LastRunTime -lt $started -or $info.LastTaskResult -eq 267011)
 
-    Assert-Equal 0 (Get-ScheduledTaskInfo -TaskName (Get-TemporaryTaskName Plant)).LastTaskResult 'result of saving the wrong password as SYSTEM'
+    Assert-Equal 0 $info.LastTaskResult 'result of saving the wrong password as SYSTEM'
 }
 
 function Get-SavedPassword([string]$Owner = $me, [string]$Target = $targetSid) {
@@ -706,8 +823,8 @@ function Invoke-Cleanup([string]$What, [scriptblock]$Step) {
 
 # Hop records, shortcuts and icons of test targets, deleted unelevated: they're in the user's own folders.
 function Remove-TestHops([string[]]$Sids, [string[]]$Names) {
-    $sidList = ($Sids | ForEach-Object { "'$_'" }) -join ', '
-    $nameList = ($Names | ForEach-Object { "'$_'" }) -join ', '
+    $sidList = ($Sids | ForEach-Object { ConvertTo-Literal $_ }) -join ', '
+    $nameList = ($Names | ForEach-Object { ConvertTo-Literal $_ }) -join ', '
     Invoke-AsUser @"
 `$folders = (Join-Path ([Environment]::GetFolderPath('Programs')) 'UserHop'), [Environment]::GetFolderPath('DesktopDirectory')
 foreach (`$sid in @($sidList)) {
