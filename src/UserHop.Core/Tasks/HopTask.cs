@@ -43,7 +43,7 @@ internal static class HopTask
         var isAdministrator = Account.GetLocalAdministrators().Contains(caller.Sid);
         if (!isAdministrator && requested == TaskKind.User)
         {
-            throw new UserHopException("Standard accounts can't use --as-me: their hop task runs as SYSTEM, because the account itself has no admin rights.");
+            throw new UserHopException("Standard accounts can't use --run-as me: their hop task runs as SYSTEM, because the account itself has no admin rights.");
         }
 
         var existing = GetKind(caller);

@@ -49,7 +49,7 @@ To switch both ways, set up a hop from each account.
 ```
 userhop install [--add-to-path]     Install UserHop on this PC (run as administrator).
 userhop uninstall                   Remove UserHop, its tasks and saved passwords (run as administrator).
-userhop add <user> [--desktop] [--hotkey <keys>] [--system | --as-me]
+userhop add <user> [--desktop] [--hotkey <keys>] [--run-as me|system]
                                     Set up a hop to <user>: creates the shortcut and asks for their password.
 userhop remove <user>               Delete the shortcut and saved password for <user>.
 userhop status                      Check the installation (as administrator, also your saved passwords).

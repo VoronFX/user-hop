@@ -31,12 +31,12 @@ internal sealed record CliCommand(
           userhop install [--add-to-path]     Install UserHop on this PC (run as administrator).
                                               --add-to-path lets you type 'userhop' in any new terminal.
           userhop uninstall                   Remove UserHop, its tasks and saved passwords (run as administrator).
-          userhop add <user> [--desktop] [--hotkey <keys>] [--system | --as-me]
+          userhop add <user> [--desktop] [--hotkey <keys>] [--run-as me|system]
                                               Set up a hop to <user>: creates the shortcut and asks for their password.
                                               --hotkey sets keys such as Ctrl+Alt+1 (Ctrl or Alt, a letter, digit or F-key).
-                                              --system makes your hop task run as SYSTEM, --as-me as you (admins only;
-                                              the default). Standard accounts always use SYSTEM. Changing it clears
-                                              your saved passwords.
+                                              --run-as sets what your hop task runs as: me (admins only; their default)
+                                              or system. Standard accounts always use system. Changing it clears your
+                                              saved passwords.
           userhop remove <user>               Delete the shortcut and saved password for <user>.
           userhop status                      Check the installation (as administrator, also your saved passwords).
           userhop to <user> [--timing] [--password <password>]
@@ -97,11 +97,13 @@ internal sealed record CliCommand(
                 case "--desktop" when !onDesktop:
                     onDesktop = true;
                     break;
-                case "--system" when taskKind is null:
-                    taskKind = UserHop.TaskKind.System;
-                    break;
-                case "--as-me" when taskKind is null:
-                    taskKind = UserHop.TaskKind.User;
+                case "--run-as" when taskKind is null && i + 1 < options.Length:
+                    taskKind = options[++i] switch
+                    {
+                        "me" => UserHop.TaskKind.User,
+                        "system" => UserHop.TaskKind.System,
+                        _ => throw Unexpected(args),
+                    };
                     break;
                 default:
                     throw Unexpected(args);

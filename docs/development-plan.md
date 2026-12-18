@@ -17,8 +17,8 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 
   | Kind | Who | How it runs | Worker arguments |
   |---|---|---|---|
-  | **As the caller** | Admins, the default (`--as-me`) | Interactive token, highest privileges, in the caller's session | `worker <op>:<target SID>` |
-  | **As SYSTEM** | Standard accounts always; admins with `--system` | Session 0. An admin approves it once; for another account, after a dialog naming that account. | `worker <caller SID> <op>:<target SID>`; the caller is fixed when the task is created, since a SYSTEM process can't tell who started it |
+  | **As the caller** | Admins, the default (`--run-as me`) | Interactive token, highest privileges, in the caller's session | `worker <op>:<target SID>` |
+  | **As SYSTEM** | Standard accounts always; admins with `--run-as system` | Session 0. An admin approves it once; for another account, after a dialog naming that account. | `worker <caller SID> <op>:<target SID>`; the caller is fixed when the task is created, since a SYSTEM process can't tell who started it |
 
 - **The worker** accepts only those exact argument formats, and the form must match its identity: a SYSTEM worker requires the caller argument, a worker running as the caller rejects it. It checks that the caller's session is active (on this PC's screen or over Remote Desktop) and that the target isn't the caller, then hops, stores a password or forgets one.
 - **A SYSTEM worker can't show windows** (session 0 has no visible desktop). It starts `UserHop.exe ui` in the caller's session as the caller, writes one request to its standard input and reads the answer from its standard output: a password, or nothing for messages. The pipes are anonymous; nothing listens.
@@ -29,7 +29,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 | Command | Who | What |
 |---|---|---|
 | `userhop install [--add-to-path]` | Admin, once per PC | Copies the program to Program Files, creates the password key and the event source |
-| `userhop add <user> [--desktop] [--system \| --as-me]` | Each person who wants to hop | Creates their task if needed (one UAC prompt), the "Switch to <user>" shortcut, and asks for `<user>`'s password. The option changes the task kind. |
+| `userhop add <user> [--desktop] [--run-as me\|system]` | Each person who wants to hop | Creates their task if needed (one UAC prompt), the "Switch to <user>" shortcut, and asks for `<user>`'s password. The option changes the task kind. |
 | `userhop remove <user>` | The caller | Deletes the shortcut and the saved password |
 | `userhop password <user>` | The caller | Asks for and stores a new password |
 | `userhop status` | Anyone | Checks the installation; elevated, also checks each saved password |
@@ -105,7 +105,7 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
 1. **Core and task mode.** Done.
 2. **Setup experience:** shortcuts with round account-picture icons, `status`, hop timings, `install --add-to-path`. Done.
 3. **Password-based hops:** `add` / `remove`, tasks created on first `add`, no user list. Done.
-4. **SYSTEM tasks:** standard accounts can hop; admins can opt in with `--system` and back with `--as-me`. Tested live with an admin account switched to SYSTEM. Done; a real standard account is still to test (manual test 6).
+4. **SYSTEM tasks:** standard accounts can hop; admins can opt in with `--run-as system` and back with `--run-as me`. Tested live with an admin account switched to SYSTEM. Done; a real standard account is still to test (manual test 6).
 5. **Extras.** Done.
    - Shortcut hotkeys (`add --hotkey`, `hotkey`), set on the Start menu shortcut, where Windows listens for them. The shortcut is the only record, so a key changed in its Properties counts too. The same keys in two accounts act as a toggle, so no separate toggle shortcut.
    - `hook` command with hooks for every hop and per target.

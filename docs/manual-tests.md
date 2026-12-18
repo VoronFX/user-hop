@@ -26,8 +26,8 @@ Still manual: 5–7, 9 and 11 from a real standard account, 13, 22–23, pressin
 6. As C: `userhop add A`. The UAC prompt asks for an administrator's credentials; after entering A's, a dialog asks "Let C switch users with UserHop?".
    - Answering No creates nothing, shows no error dialog, and `add` says setup was cancelled.
    - Answering Yes creates `\UserHop\<C's SID>` running as SYSTEM. The password prompt for A appears on C's screen; the correct password shows "Password saved". `userhop status` as C says "runs as SYSTEM".
-   - `userhop add A --as-me` as C refuses: standard accounts always use SYSTEM.
-7. As B: `userhop add A`, entering A's password. Then `userhop add A --system`: one UAC prompt, `status` says "runs as SYSTEM", and the next hop asks for A's password again. `userhop add A --as-me` switches back the same way.
+   - `userhop add A --run-as me` as C refuses: standard accounts always use SYSTEM.
+7. As B: `userhop add A`, entering A's password. Then `userhop add A --run-as system`: one UAC prompt, `status` says "runs as SYSTEM", and the next hop asks for A's password again. `userhop add A --run-as me` switches back the same way.
 
 ## Hops
 

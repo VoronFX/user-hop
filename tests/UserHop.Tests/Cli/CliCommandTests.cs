@@ -24,9 +24,9 @@ public sealed class CliCommandTests
     [Theory]
     [InlineData(false, null, "add", "bob")]
     [InlineData(true, null, "add", "bob", "--desktop")]
-    [InlineData(false, TaskKind.System, "add", "bob", "--system")]
-    [InlineData(true, TaskKind.System, "add", "bob", "--system", "--desktop")]
-    [InlineData(false, TaskKind.User, "add", "bob", "--as-me")]
+    [InlineData(false, TaskKind.System, "add", "bob", "--run-as", "system")]
+    [InlineData(true, TaskKind.System, "add", "bob", "--run-as", "system", "--desktop")]
+    [InlineData(false, TaskKind.User, "add", "bob", "--run-as", "me")]
     internal void ParsesAddOptions(bool onDesktop, TaskKind? taskKind, params string[] args)
     {
         var command = CliCommand.Parse(args);
@@ -79,7 +79,7 @@ public sealed class CliCommandTests
 
     [Theory]
     [InlineData(0x0631, "add", "bob", "--hotkey", "Ctrl+Alt+1")]
-    [InlineData(0x0631, "add", "bob", "--desktop", "--hotkey", "ctrl+alt+1", "--system")]
+    [InlineData(0x0631, "add", "bob", "--desktop", "--hotkey", "ctrl+alt+1", "--run-as", "system")]
     [InlineData(0x0648, "hotkey", "bob", "Ctrl+Alt+H")]
     [InlineData(-1, "hotkey", "bob", "none")]
     [InlineData(-1, "add", "bob")]
@@ -93,8 +93,10 @@ public sealed class CliCommandTests
     [InlineData("add", "--desktop")]
     [InlineData("add", "bob", "--laptop")]
     [InlineData("add", "bob", "carol")]
-    [InlineData("add", "bob", "--system", "--system")]
-    [InlineData("add", "bob", "--system", "--as-me")]
+    [InlineData("add", "bob", "--run-as")]
+    [InlineData("add", "bob", "--run-as", "SYSTEM")]
+    [InlineData("add", "bob", "--run-as", "admin")]
+    [InlineData("add", "bob", "--run-as", "me", "--run-as", "system")]
     [InlineData("add", "bob", "--hotkey")]
     [InlineData("add", "bob", "--hotkey", "H")]
     [InlineData("add", "bob", "--hotkey", "Ctrl+Alt+1", "--hotkey", "Ctrl+Alt+2")]
