@@ -5,15 +5,17 @@ internal static class AppFiles
     // The release build carries UserHopW.exe, the same program built as a windowed app, compressed.
     private const string EmbeddedWindowedCopy = "UserHopW.exe.deflate";
 
-
-    // What to start where no terminal shows output, such as through the administrator prompt: the
-    // windowed copy, where install put one next to this program, so Windows opens no console.
+    // What to start where no terminal shows output, such as through the administrator prompt: from the
+    // installed copy, the windowed copy where install added one, so Windows opens no console. Never a
+    // UserHopW.exe next to a downloaded copy: anything that can add files to Downloads could have put it there.
     public static string WindowlessPath
     {
         get
         {
-            var copy = Path.Combine(AppContext.BaseDirectory, HopConfig.WindowedCopyFileName);
-            return File.Exists(copy) ? copy : Environment.ProcessPath!;
+            var running = Environment.ProcessPath!;
+            return HopConfig.Load() is { } config && Installer.SamePath(Path.GetDirectoryName(running)!, config.InstallDirectory)
+                ? config.WorkerPath
+                : running;
         }
     }
 
