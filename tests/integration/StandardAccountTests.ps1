@@ -34,7 +34,7 @@ if ($Cleanup) { exit 0 }
 function Stop-Run([string]$Message) { Remove-TestFolders; throw $Message }
 
 if (-not $Standard) { Stop-Run 'Name the signed-in standard account with -Standard.' }
-if (Test-Path 'HKLM:\SOFTWARE\UserHop') { Stop-Run 'UserHop is installed on this PC. Uninstall it before running the tests.' }
+if (Test-UserHopInstalled) { Stop-Run 'UserHop is installed on this PC. Uninstall it before running the tests.' }
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $myName = $env:USERNAME
@@ -220,7 +220,7 @@ Remove-Item "`$env:LOCALAPPDATA\UserHop\Icons\$me.ico" -ErrorAction SilentlyCont
 "@
     }
     Invoke-Cleanup 'stop UserHop' { Stop-UserHopProcesses }
-    Invoke-Cleanup 'uninstall UserHop' { if (Test-Path 'HKLM:\SOFTWARE\UserHop') { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
+    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopInstalled) { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the temporary tasks' { Remove-TemporaryTasks }
     Invoke-Cleanup "delete $Standard's step folder" { & "$env:SystemRoot\System32\cmd.exe" /d /c rmdir /s /q "$standardScripts" }
     Invoke-Cleanup 'delete the test folders' { Remove-TestFolders }

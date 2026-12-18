@@ -33,7 +33,7 @@ if ($Cleanup) { exit 0 }
 function Stop-Run([string]$Message) { Remove-TestFolders; throw $Message }
 
 if (-not $Target -or -not $Outsider) { Stop-Run 'Name the signed-in accounts with -Target and -Outsider.' }
-if (Test-Path 'HKLM:\SOFTWARE\UserHop') { Stop-Run 'UserHop is installed on this PC. Uninstall it before running the tests.' }
+if (Test-UserHopInstalled) { Stop-Run 'UserHop is installed on this PC. Uninstall it before running the tests.' }
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $mySession = [long][UserHopTestNative]::CurrentSessionId()
@@ -167,7 +167,7 @@ finally {
         }
     }
     Invoke-Cleanup 'stop UserHop' { Stop-UserHopProcesses }
-    Invoke-Cleanup 'uninstall UserHop' { if (Test-Path 'HKLM:\SOFTWARE\UserHop') { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
+    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopInstalled) { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the test account' { if ($script:SignedOut) { Remove-TestAccount $script:SignedOut.Name } }
     Invoke-Cleanup 'delete the test shortcuts' {
         $sids = @($targetSid, $outsiderSid) + @($script:SignedOut | Where-Object { $_ } | ForEach-Object Sid)

@@ -854,6 +854,9 @@ function Set-ReleasePaths([string]$Release) {
     $script:InstalledApp = Join-Path $script:InstallDirectory $(if ($script:WindowedCopy) { 'UserHopW.exe' } else { 'UserHop.exe' })
 }
 
+# Saved passwords alone also create HKLM\SOFTWARE\UserHop; an installation records its folder there.
+function Test-UserHopInstalled { $null -ne (Get-ItemProperty 'HKLM:\SOFTWARE\UserHop' -Name InstallDirectory -ErrorAction SilentlyContinue) }
+
 $script:InstallMarker = 'HKLM:\SOFTWARE\UserHopTests'
 $script:RemoteDesktopUserMarker = 'HKLM:\SOFTWARE\UserHopTestsRemoteDesktopUser'
 $script:RemoteDesktopUsers = 'S-1-5-32-555'

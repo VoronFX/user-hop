@@ -14,7 +14,7 @@ if (-not (Test-Administrator)) { throw 'Run the admin tests as administrator.' }
 New-TestFolders
 try { Clear-TestLeftovers -Installation:$Cleanup } catch { Remove-TestFolders; throw } finally { if ($Cleanup) { Remove-TestFolders } }
 if ($Cleanup) { exit 0 }
-if (Test-Path 'HKLM:\SOFTWARE\UserHop') { Remove-TestFolders; throw 'UserHop is installed on this PC. Uninstall it before running the tests.' }
+if (Test-UserHopInstalled) { Remove-TestFolders; throw 'UserHop is installed on this PC. Uninstall it before running the tests.' }
 New-Item -Force $script:InstallMarker | Out-Null
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -115,8 +115,14 @@ try {
         Assert-DesktopSession
         $process = Start-Process $script:InstalledApp -PassThru
         try {
+            # A console Windows opens for it would close again at once, so watch from the start.
+            $consoles = @()
+            $deadline = (Get-Date).AddSeconds(2)
+            while ((Get-Date) -lt $deadline) {
+                $consoles += @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id) AND (Name = 'conhost.exe' OR Name = 'OpenConsole.exe')")
+            }
+
             $null = Wait-Page { param($w) $w.Current.ProcessId -eq $process.Id } 'first hop|Add a hop'
-            $consoles = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id)" | Where-Object Name -in 'conhost.exe', 'OpenConsole.exe', 'WindowsTerminal.exe')
             Assert-Equal 0 $consoles.Count 'console windows opened for it'
         }
         finally { if (-not $process.HasExited) { $process.Kill() } }
@@ -320,7 +326,7 @@ catch {
 }
 finally {
     Invoke-Cleanup 'stop UserHop' { Stop-UserHopProcesses }
-    Invoke-Cleanup 'uninstall UserHop' { if (Test-Path 'HKLM:\SOFTWARE\UserHop') { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
+    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopInstalled) { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the test accounts' { foreach ($name in $accounts) { Remove-TestAccount $name } }
     Invoke-Cleanup 'delete the test hops' { $null = Remove-TestHops $testSids @('UhTestB', 'UhTestR', 'UhTestR2', 'UhTestD') }
     Invoke-Cleanup 'delete the test folders' { Remove-TestFolders }

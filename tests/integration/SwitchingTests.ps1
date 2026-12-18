@@ -32,7 +32,7 @@ if ($Cleanup) { exit 0 }
 function Stop-Run([string]$Message) { Remove-TestFolders; throw $Message }
 
 if (-not $Target) { Stop-Run 'Name the other signed-in account with -Target.' }
-if (Test-Path 'HKLM:\SOFTWARE\UserHop') { Stop-Run 'UserHop is installed on this PC. Uninstall it before running the tests.' }
+if (Test-UserHopInstalled) { Stop-Run 'UserHop is installed on this PC. Uninstall it before running the tests.' }
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $mySession = [long][UserHopTestNative]::CurrentSessionId()
@@ -100,7 +100,7 @@ try {
         Assert-ExitCode $result 0
         Assert-Output $result "Saved the password of $([regex]::Escape($Target))"
         Assert-True (Test-SavedPassword) 'a saved password'
-        Assert-True ($null -eq (Get-ItemProperty 'HKLM:\SOFTWARE\UserHop' -Name InstallDirectory -ErrorAction SilentlyContinue)) 'UserHop still not installed'
+        Assert-True (-not (Test-UserHopInstalled)) 'UserHop still not installed'
     }
 
     Invoke-SwitchTest 'without installing, to switches as administrator with the saved password' {
@@ -112,7 +112,11 @@ try {
         $result = Invoke-Cli @('forget', $Target)
         Assert-ExitCode $result 0
         Assert-Output $result "Deleted the saved password of $([regex]::Escape($Target))"
-        Assert-True (-not (Test-Path 'HKLM:\SOFTWARE\UserHop')) 'no UserHop registry key left'
+        Assert-True (-not (Test-SavedPassword)) 'the saved password gone'
+        # Other accounts' saved passwords keep the key.
+        if (-not (Get-ChildItem 'HKLM:\SOFTWARE\UserHop\Secrets' -ErrorAction SilentlyContinue | Where-Object PSChildName -ne $me)) {
+            Assert-True (-not (Test-Path 'HKLM:\SOFTWARE\UserHop')) 'no UserHop registry key left'
+        }
     }
 
     Invoke-SwitchTest 'without installing, to --save switches and saves the password' {
@@ -397,7 +401,8 @@ finally {
         foreach ($sid in @(Get-HopSids | Where-Object { $hopsBefore -notcontains $_ })) { $null = Invoke-Unelevated @('remove', $sid) }
     }
     Invoke-Cleanup 'stop UserHop' { Stop-UserHopProcesses }
-    Invoke-Cleanup 'uninstall UserHop' { if (Test-Path 'HKLM:\SOFTWARE\UserHop') { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
+    Invoke-Cleanup 'delete the saved password from the tests without installing' { if (-not (Test-UserHopInstalled) -and (Test-SavedPassword)) { $null = Invoke-Cli @('forget', $Target) } }
+    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopInstalled) { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the test account' { if ($script:SignedOut) { Remove-TestAccount $script:SignedOut.Name } }
     Invoke-Cleanup 'delete the test shortcuts' {
         $sids = @($targetSid) + @($script:SignedOut | Where-Object { $_ } | ForEach-Object Sid)
