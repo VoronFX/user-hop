@@ -101,11 +101,12 @@ internal static class Installer
             || Environment.GetEnvironmentVariable(TestWindowedCopyVariable) == "1";
         if (withWindowedCopy && source.OpenWindowedCopy is null)
         {
-            throw new UserHopException("This copy of UserHop lacks the windowed copy that this Windows needs. Download UserHop from its Releases page.");
+            throw new UserHopException($"This copy of UserHop lacks {HopConfig.WindowedCopyFileName}, which this installation runs. Download UserHop from its Releases page.");
         }
 
+        // The windowed copy first, since shortcuts and tasks run it: if writing UserHop.exe then fails,
+        // they already run the new version.
         _ = Directory.CreateDirectory(installDirectory);
-        Replace(config.ProgramPath, destination => File.Copy(source.ProgramPath, destination));
         if (withWindowedCopy)
         {
             Replace(config.WindowedCopyPath, destination =>
@@ -115,6 +116,8 @@ internal static class Installer
                 input.CopyTo(output);
             });
         }
+
+        Replace(config.ProgramPath, destination => File.Copy(source.ProgramPath, destination));
     }
 
     // A running exe can't be overwritten or deleted, but it can be renamed: the old file moves aside
