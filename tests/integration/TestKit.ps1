@@ -391,6 +391,7 @@ function Find-Button($Window, [string]$Text) {
 function Invoke-Button($Window, [string]$Text) {
     $buttons = @(Find-Button $Window $Text)
     Assert-True $buttons "a '$Text' button; the window shows: $(Get-Texts $Window)"
+    Write-Host "      $(Get-Date -Format 'HH:mm:ss.fff') click '$($buttons[0].Current.Name)'"
     Invoke-Element $buttons[0]
 }
 
@@ -399,6 +400,7 @@ function Invoke-Button($Window, [string]$Text) {
 function Wait-Page([scriptblock]$Window, [string]$Text, [int]$TimeoutSeconds = 15) {
     $page = Find-Window { param($w) (& $Window $w) -and (Get-Texts $w) -match $Text } -TimeoutSeconds $TimeoutSeconds
     Assert-True $page "a UserHop page matching '$Text'"
+    Write-Host "      $(Get-Date -Format 'HH:mm:ss.fff') page: $(Get-Texts $page)"
     $page
 }
 

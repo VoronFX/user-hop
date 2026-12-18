@@ -262,6 +262,9 @@ function Invoke-SwitchTest([string]$Name, [scriptblock]$Body, [switch]$Setup) {
     }
 }
 
+function Get-HopSids { @(Get-ChildItem 'HKCU:\Software\UserHop\Hops' -ErrorAction SilentlyContinue | ForEach-Object PSChildName) }
+
+$hopsBefore = Get-HopSids
 $hookFiles = @("$script:WorkDirectory\prehop.txt", "$script:WorkDirectory\posthop.txt")
 $script:SignedOut = $null
 try {
@@ -505,7 +508,7 @@ try {
             Invoke-Button (Wait-Page $isUserHop 'Which hop') $Target
             Invoke-Button (Wait-Page $isUserHop "Your hop to $([regex]::Escape($Target))") 'Remove this hop'
             Invoke-Button (Wait-Page $isUserHop 'Remove the hop to') 'Remove'
-            $null = Wait-Page $isUserHop 'Add a hop'
+            $null = Wait-Page $isUserHop 'Set up your first hop'
         }
         finally { Stop-AsUser $window }
 
@@ -514,6 +517,13 @@ try {
         $deadline = (Get-Date).AddSeconds(10)
         while ((Test-SavedPassword) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
         Assert-True (-not (Test-SavedPassword)) 'the saved password to be gone'
+    }
+
+    # A click in UserHop's window that lands on the wrong page can set up a hop to another account.
+    Invoke-SwitchTest 'the run sets up no hops but its own' -Setup {
+        $own = @($targetSid) + @($script:SignedOut | Where-Object { $_ } | ForEach-Object Sid)
+        $added = @(Get-HopSids | Where-Object { $hopsBefore -notcontains $_ -and $own -notcontains $_ })
+        Assert-True (-not $added) "no other new hops, found: $($added -join ', ')"
     }
 }
 catch {
@@ -526,7 +536,9 @@ finally {
     Invoke-Cleanup 'remove the test hooks' {
         foreach ($hook in @('hook', 'prehop', 'none'), @('hook', 'posthop', 'none', '--to', $Target)) { $null = Invoke-Unelevated $hook }
     }
-    Invoke-Cleanup "remove the hop to $Target" { if (Get-HopRecord $targetSid) { $null = Invoke-Unelevated @('remove', $Target) } }
+    Invoke-Cleanup 'remove the hops the run added' {
+        foreach ($sid in @(Get-HopSids | Where-Object { $hopsBefore -notcontains $_ })) { $null = Invoke-Unelevated @('remove', $sid) }
+    }
     Invoke-Cleanup 'stop UserHop' { Stop-UserHopProcesses }
     Invoke-Cleanup 'uninstall UserHop' { if (Test-Path 'HKLM:\SOFTWARE\UserHop') { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the test account' { if ($script:SignedOut) { Remove-TestAccount $script:SignedOut.Name } }
