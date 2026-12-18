@@ -62,7 +62,7 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 
 ## Setup window
 
-27. On a PC without UserHop, open the downloaded `UserHop.exe`: "Install UserHop?" with the PATH checkbox. Install asks for administrator approval, then opens the installed UserHop. "UserHop" is in Start for every account.
+27. On a PC without UserHop, open the downloaded `UserHop-<version>-win-x64.exe`: "Install UserHop?" with the PATH checkbox. Install asks for administrator approval, then opens the installed UserHop. "UserHop" is in Start for every account.
 28. The downloaded copy, opened while UserHop is installed, it offers "Reinstall" for the same version, "Update" for a newer one, and "Open the installed UserHop".
 29. As A in the installed UserHop: Add a hop lists the other enabled accounts, without A and existing hops. Pick B, tick the desktop checkbox, Set up, Enter the password: both shortcuts exist and the hop works. A standard account's first hop shows the shield and asks an administrator.
 30. The main page switches to B in one click. Change or remove a hop: change the password, add a desktop shortcut, remove the hop. Cancel and Esc go back a page; on the main page they close the window.
@@ -72,7 +72,7 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 
 ## One-time switches
 
-34. On a PC without UserHop installed, with the downloaded `UserHop.exe` in a normal terminal: `UserHop.exe to B` shows the administrator prompt, then B's password prompt, and switches. Nothing is saved: there's no `HKLM\SOFTWARE\UserHop`. Cancelling either prompt prints "Cancelled.". From standard account C, `userhop to A` works the same way after an administrator approves the prompt.
+34. On a PC without UserHop installed, with the downloaded exe saved as `UserHop.exe`, in a normal terminal: `UserHop.exe to B` shows the administrator prompt, then B's password prompt, and switches. Nothing is saved: there's no `HKLM\SOFTWARE\UserHop`. Cancelling either prompt prints "Cancelled.". From standard account C, `userhop to A` works the same way after an administrator approves the prompt.
 35. In an administrator terminal: `userhop to B --password <B's password>` switches with no prompts; a wrong password fails with the Windows error. `echo <password> | userhop to B --password -` switches too, and `--password -` without piped input asks without echoing. In a normal terminal `--password` is refused.
 36. A shortcut to `UserHop.exe to B` (`UserHopW.exe` on Windows before 11 24H2) switches without a console window: through the task with a hop set up, otherwise as in 34. `UserHop.exe to A` as A says "You're already signed in as A." without an administrator prompt.
 37. With A's hop to B set up, `userhop to B --password ...` in an administrator terminal switches once and leaves A's saved password unchanged.
@@ -85,9 +85,9 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 
 ## Windows 10
 
-41. On Windows 10, install puts `UserHopW.exe` next to `UserHop.exe`. Shortcuts, hotkeys, the jump list and the task run it, and no console window shows. Opening the downloaded `UserHop.exe` shows a console window only for a moment; `UserHop.exe help` in a terminal prints the help.
+41. On Windows 10, install puts `UserHopW.exe` next to `UserHop.exe`. Shortcuts, hotkeys, the jump list and the task run it, and no console window shows. Opening the downloaded exe shows a console window only for a moment, as do its administrator prompts; `UserHop.exe help` in a terminal prints the help.
 
 ## Without installing
 
-42. On a PC without UserHop, as admin A in a normal terminal: `UserHop.exe add B` asks for administrator approval, then B's password, and says it's saved. `UserHop.exe to B` then asks only for approval and switches; from an administrator terminal it asks nothing. `UserHop.exe to B --save` saves the password it switched with. `UserHop.exe forget B` deletes the password, and with none left there's no `HKLM\SOFTWARE\UserHop`. From standard account C, `add` and `to --save` are refused after the approval.
+42. On a PC without UserHop, as admin A in a normal terminal, with the downloaded exe saved as `UserHop.exe`: `UserHop.exe add B` asks for administrator approval, then B's password, and says it's saved. `UserHop.exe to B` then asks only for approval and switches; from an administrator terminal it asks nothing. `UserHop.exe to B --save` saves the password it switched with. `UserHop.exe forget B` deletes the password, and with none left there's no `HKLM\SOFTWARE\UserHop`. From standard account C, `add` and `to --save` are refused after the approval.
 43. With a saved password Windows rejects (change B's password), `UserHop.exe to B` asks for the current one, switches and saves it.

@@ -26,7 +26,7 @@ UserHop isn't code-signed yet, so Windows may show "Windows protected your PC". 
 
 Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer UserHop and choose **Update**; your hops, shortcuts and saved passwords are kept.
 
-On Windows 10, and Windows 11 before 24H2, install also adds `UserHopW.exe`, the same program built as a windowed app, which shortcuts and hotkeys run: those Windows versions would open a console window for `UserHop.exe`. Opening the downloaded file there shows a console window for a moment.
+On Windows 10, and Windows 11 before 24H2, install also adds `UserHopW.exe`, the same program built as a windowed app, which shortcuts and hotkeys run: those Windows versions would open a console window for `UserHop.exe`. There, the downloaded file shows a console window for a moment whenever it runs without a terminal: when you open it, and at each of its administrator prompts.
 
 From an administrator terminal, `userhop install --add-to-path` does the same.
 
@@ -50,7 +50,7 @@ Without installing, the downloaded file switches as administrator, like `tscon`:
 - `userhop add <user>`, or `userhop to <user> --save`, saves the password, so later switches only ask for administrator approval, and from an administrator terminal for nothing. This needs an administrator account; installing later reuses the saved passwords.
 - `userhop forget <user>` deletes a saved password. Deleting the last one leaves nothing of UserHop on the PC; so does `userhop uninstall`.
 
-The saved passwords are kept like installed hops' passwords (see [How it works](#how-it-works)), and only your own programs running as administrator can read them. Installing is still the better choice for daily use: hops then need no administrator approval, and UserHop runs from Program Files, where other programs can't replace it.
+The saved passwords are kept like installed hops' passwords (see [How it works](#how-it-works)), and only your own programs running as administrator can read them. Installing is still the better choice for daily use: hops then need no administrator approval, and UserHop runs from Program Files, where other programs can't replace it. A program that replaces the downloaded file before your next approval runs as administrator and can read your saved passwords; check a download with `gh attestation verify` (see [Install](#install)).
 
 ## Commands
 
