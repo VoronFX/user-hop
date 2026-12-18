@@ -207,10 +207,15 @@ internal static class Worker
             return done;
         }
 
-        AuditLog.Warning(
-            AuditEvent.SwitchedAsSystem,
-            $"{caller.QualifiedName} couldn't switch to {target.QualifiedName} over Remote Desktop with their own rights, so SYSTEM switched, and {target.QualifiedName}'s session shows its lock screen.");
-        return Sessions.Connect(sessionId, callerSession, password);
+        var asSystem = Sessions.Connect(sessionId, callerSession, password);
+        if (asSystem == 0)
+        {
+            AuditLog.Warning(
+                AuditEvent.SwitchedAsSystem,
+                $"{caller.QualifiedName} couldn't switch to {target.QualifiedName} over Remote Desktop with their own rights, so SYSTEM switched, and {target.QualifiedName}'s session shows its lock screen.");
+        }
+
+        return asSystem;
     }
 
     private static SecretBuffer? RetryRejected(IWorkerUi ui, Account caller, Account target)

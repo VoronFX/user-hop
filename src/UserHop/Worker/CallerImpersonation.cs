@@ -8,15 +8,17 @@ namespace UserHop;
 internal static class CallerImpersonation
 {
     private const int TokenLinkedToken = 19;
+    private const string CallerGone = "The account that asked for the switch is no longer signed in to its session.";
 
     // Runs the action as the caller, signed in to the session, with an administrator's full token: their
     // filtered one lacks the Administrators group's rights. Returns the action's result, or null if
-    // UserHop couldn't act as the caller. Throws if someone else is now signed in to the session.
+    // UserHop couldn't act as the caller. Throws if the caller is no longer signed in to the session, so
+    // nobody falls back to switching into a session that isn't theirs.
     public static int? Run(uint sessionId, SecurityIdentifier caller, Func<int> action)
     {
         if (!WTSQueryUserToken(sessionId, out var token))
         {
-            return null;
+            throw new UserHopException(CallerGone);
         }
 
         var fullToken = GetLinkedToken(token, TokenLinkedToken, out var linked, nint.Size, out _) ? linked : 0;
@@ -26,7 +28,7 @@ internal static class CallerImpersonation
             {
                 if (identity.User != caller)
                 {
-                    throw new UserHopException("Another account is now signed in to the session that asked for the switch.");
+                    throw new UserHopException(CallerGone);
                 }
             }
 
