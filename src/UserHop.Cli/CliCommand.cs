@@ -98,7 +98,7 @@ internal sealed record CliCommand(
                     onDesktop = true;
                     break;
                 case "--run-as" when taskKind is null && i + 1 < options.Length:
-                    taskKind = options[++i] switch
+                    taskKind = options[++i].ToLowerInvariant() switch
                     {
                         "me" => UserHop.TaskKind.User,
                         "system" => UserHop.TaskKind.System,

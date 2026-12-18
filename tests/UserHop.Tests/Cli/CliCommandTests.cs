@@ -27,6 +27,7 @@ public sealed class CliCommandTests
     [InlineData(false, TaskKind.System, "add", "bob", "--run-as", "system")]
     [InlineData(true, TaskKind.System, "add", "bob", "--run-as", "system", "--desktop")]
     [InlineData(false, TaskKind.User, "add", "bob", "--run-as", "me")]
+    [InlineData(false, TaskKind.System, "add", "bob", "--run-as", "SYSTEM")]
     internal void ParsesAddOptions(bool onDesktop, TaskKind? taskKind, params string[] args)
     {
         var command = CliCommand.Parse(args);
@@ -94,7 +95,6 @@ public sealed class CliCommandTests
     [InlineData("add", "bob", "--laptop")]
     [InlineData("add", "bob", "carol")]
     [InlineData("add", "bob", "--run-as")]
-    [InlineData("add", "bob", "--run-as", "SYSTEM")]
     [InlineData("add", "bob", "--run-as", "admin")]
     [InlineData("add", "bob", "--run-as", "me", "--run-as", "system")]
     [InlineData("add", "bob", "--hotkey")]
