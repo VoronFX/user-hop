@@ -112,6 +112,45 @@ public static class UserHopTestNative
         return state == 0;
     }
 
+    static string QueryText(int sessionId, int infoClass)
+    {
+        IntPtr buffer;
+        int bytes;
+        if (!WTSQuerySessionInformation(IntPtr.Zero, sessionId, infoClass, out buffer, out bytes)) return null;
+        var text = Marshal.PtrToStringUni(buffer);
+        WTSFreeMemory(buffer);
+        return text;
+    }
+
+    // "Console", or a Remote Desktop connection such as "RDP-Tcp#0"; empty for a disconnected session.
+    public static string StationName(int sessionId) { return QueryText(sessionId, 6); }
+
+    // Empty for a session nobody is signed in to, such as the sign-in screen's.
+    public static string SessionUserName(int sessionId) { return QueryText(sessionId, 5); }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern IntPtr OpenInputDesktop(int flags, bool inherit, int access);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool GetUserObjectInformation(IntPtr handle, int index, System.Text.StringBuilder info, int length, out int needed);
+
+    [DllImport("user32.dll")]
+    static extern bool CloseDesktop(IntPtr desktop);
+
+    // The desktop that takes input in this session: "Default", or "Winlogon" while it's locked.
+    public static string InputDesktopName()
+    {
+        var desktop = OpenInputDesktop(0, false, 0x0001);
+        if (desktop == IntPtr.Zero) return "unavailable (" + Marshal.GetLastWin32Error() + ")";
+        try
+        {
+            var name = new System.Text.StringBuilder(256);
+            int needed;
+            return GetUserObjectInformation(desktop, 2, name, name.Capacity * 2, out needed) ? name.ToString() : "unknown";
+        }
+        finally { CloseDesktop(desktop); }
+    }
+
     // The session of a signed-in user, or -1.
     public static int FindSession(string userName)
     {
@@ -165,8 +204,9 @@ function Invoke-Test([string]$Name, [scriptblock]$Body, [switch]$Setup) {
             Write-Host "SKIP  $Name ($($_.Exception.Message.Substring(5).Trim()))" -ForegroundColor Yellow
         }
         else {
-            $script:Results.Add([pscustomobject]@{ Name = $Name; Outcome = 'Failed'; Detail = $_.Exception.Message })
-            Write-Host "FAIL  $Name`n      $($_.Exception.Message)" -ForegroundColor Red
+            $where = "$([IO.Path]::GetFileName($_.InvocationInfo.ScriptName)):$($_.InvocationInfo.ScriptLineNumber)"
+            $script:Results.Add([pscustomobject]@{ Name = $Name; Outcome = 'Failed'; Detail = "$($_.Exception.Message) ($where)" })
+            Write-Host "FAIL  $Name`n      $($_.Exception.Message) ($where)" -ForegroundColor Red
         }
     }
 }
@@ -280,7 +320,7 @@ function Invoke-AsUser([string]$Code, [int]$TimeoutSeconds = 60) {
     $runner = Join-Path $script:ScriptDirectory "$id.ps1"
     Set-Content $runner -Encoding UTF8 -Value @"
 `$global:LASTEXITCODE = 0
-`$text = & { $Code } 2>&1 | Out-String
+`$text = & { $Code } 2>&1 | Out-String -Width 4096
 Set-Content -LiteralPath '$output\output.txt' -Value `$text -Encoding UTF8
 Set-Content -LiteralPath '$output\exit.txt' -Value `$LASTEXITCODE
 "@
@@ -402,6 +442,261 @@ function Wait-Page([scriptblock]$Window, [string]$Text, [int]$TimeoutSeconds = 1
     Assert-True $page "a UserHop page matching '$Text'"
     Write-Host "      $(Get-Date -Format 'HH:mm:ss.fff') page: $(Get-Texts $page)"
     $page
+}
+
+# --- Sessions -------------------------------------------------------------------------------------
+# Suites that switch set $mySession to this account's session first.
+
+function Get-SystemPrincipal { New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest }
+
+# Temporary SYSTEM tasks of this run, reused for each step.
+function Get-TemporaryTaskName([string]$Purpose) { "UserHopTests-$Purpose-$PID" }
+
+# -1 while the console is between sessions.
+function Get-ConsoleSession {
+    $session = [UserHopTestNative]::WTSGetActiveConsoleSessionId()
+    if ($session -eq [uint32]::MaxValue) { -1 } else { [long]$session }
+}
+
+function Wait-Console([long]$Session, [int]$TimeoutSeconds = 20) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-ConsoleSession) -ne $Session) {
+        if ((Get-Date) -gt $deadline) { return $false }
+        Start-Sleep -Milliseconds 250
+    }
+
+    $true
+}
+
+# Connects a session to the screen, or to a Remote Desktop connection given its station name (such as
+# RDP-Tcp#0). As SYSTEM, which needs no password.
+function Move-Session([long]$Session, [string]$Destination = 'console') {
+    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\tscon.exe" -Argument "$Session /dest:$Destination"
+    Register-ScheduledTask -TaskName (Get-TemporaryTaskName Move) -Action $action -Principal (Get-SystemPrincipal) -Force | Out-Null
+    Start-ScheduledTask -TaskName (Get-TemporaryTaskName Move)
+}
+
+# Brings this account back to the screen.
+function Restore-Console {
+    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+        if ((Get-ConsoleSession) -eq $mySession) { return }
+        Move-Session $mySession
+        if (Wait-Console $mySession) { Start-Sleep -Seconds 2; return }
+    }
+
+    throw 'Couldn''t switch back to this account.'
+}
+
+function Remove-TemporaryTasks {
+    foreach ($task in (Get-TemporaryTaskName Move), (Get-TemporaryTaskName Plant)) { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue }
+}
+
+function Assert-Events([datetime]$Since, [int[]]$Ids) {
+    Start-Sleep -Milliseconds 500
+    $logged = @(Get-UserHopEvents $Since | ForEach-Object Id)
+    foreach ($id in $Ids) { Assert-True ($logged -contains $id) "event $id, got $($logged -join ', ')" }
+}
+
+# Runs PowerShell code as another signed-in administrator, elevated, in that account's session, and
+# returns its output.
+function Invoke-AsAdmin([string]$Account, [string]$Code, [int]$TimeoutSeconds = 60) {
+    $id = [Guid]::NewGuid().ToString('N')
+    $folder = (New-Item -ItemType Directory (Join-Path $script:ScriptDirectory $id)).FullName
+    Set-Content "$folder\step.ps1" -Encoding UTF8 -Value @"
+`$text = & { $Code } 2>&1 | Out-String -Width 4096
+Set-Content -LiteralPath '$folder\output.txt' -Value `$text -Encoding UTF8
+"@
+    $name = "UserHopTests-$id"
+    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$folder\step.ps1`""
+    $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$Account" -LogonType Interactive -RunLevel Highest
+    Register-ScheduledTask -TaskName $name -Action $action -Principal $principal | Out-Null
+    try {
+        Start-ScheduledTask -TaskName $name
+        $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+        while (-not (Test-Path "$folder\output.txt")) {
+            if ((Get-Date) -gt $deadline) { throw "A step as $Account didn't finish within $TimeoutSeconds seconds." }
+            Start-Sleep -Milliseconds 300
+        }
+    }
+    finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
+
+    Start-Sleep -Milliseconds 200
+    (Get-Content "$folder\output.txt" -Raw).Trim()
+}
+
+# Whether the account's session shows its desktop rather than its lock screen, which would ask for the
+# password a hop saves typing. Only for administrators; null for others.
+function Test-OnDesktop([string]$Account) {
+    if (-not (Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.Name -like "*\$Account" })) { return $null }
+    (Invoke-AsAdmin $Account ". '$(Join-Path $PSScriptRoot 'TestKit.ps1')'; [UserHopTestNative]::InputDesktopName()") -eq 'Default'
+}
+
+# --- Prompts and messages -------------------------------------------------------------------------
+# For the installed UserHop.exe in $script:InstalledApp, asked for by $me.
+
+# Only windows of a running installed UserHop.exe, which sits in an admin-only folder: another program
+# could open a look-alike prompt to catch the password.
+function Test-UserHopWindow($Window) {
+    $process = Get-Process -Id $Window.Current.ProcessId -ErrorAction SilentlyContinue
+    [bool]($process -and $process.Path -eq $script:InstalledApp)
+}
+
+$isPrompt = { param($w) $w.Current.ClassName -eq 'Credential Dialog Xaml Host' }
+
+function Get-ProcessInfo([int]$Id) { Get-CimInstance Win32_Process -Filter "ProcessId = $Id" }
+
+function Test-CommandLine($Process, [string]$Arguments) {
+    $Process -and $Process.ExecutablePath -eq $script:InstalledApp -and $Process.CommandLine -match "^`"?$([regex]::Escape($script:InstalledApp))`"?\s+$Arguments"
+}
+
+# Any program running as this account can start the installed UserHop.exe ui itself and show a genuine
+# UserHop prompt. So the prompt must come from the process that asks for this run: the elevated worker
+# of a task running as this account, or for a SYSTEM task the helper started by the SYSTEM worker for
+# this account. Unelevated programs can't start or fake either. A standard account can't see the
+# SYSTEM worker, so from one (Any) only the window's program is checked.
+# Windows 11 draws the prompt in its own credential broker, which doesn't record who asked. Then the
+# process that asks for this run must be waiting, which narrows a look-alike to one shown at that moment.
+function Test-PromptOwner($Window, [string]$From) {
+    $owner = Get-ProcessInfo $Window.Current.ProcessId
+    # A standard account can't read the broker's path, only its name.
+    if ($owner -and $owner.Name -eq 'CredentialUIBroker.exe' -and $owner.ExecutablePath -in $null, "$env:SystemRoot\System32\CredentialUIBroker.exe") {
+        return [bool](Get-CimInstance Win32_Process -Filter "Name = 'UserHop.exe'" | Where-Object { Test-Requester $_ $From })
+    }
+
+    if ($From -eq 'Any') { return Test-UserHopWindow $Window }
+    Test-Requester $owner $From
+}
+
+function Test-Requester($Process, [string]$From) {
+    if ($From -eq 'Any') { return $Process.SessionId -eq [UserHopTestNative]::CurrentSessionId() }
+    if ($From -eq 'Worker') {
+        return (Test-CommandLine $Process 'worker\s') -and [UserHopTestNative]::IsProcessElevated($Process.ProcessId)
+    }
+
+    $worker = Get-ProcessInfo $Process.ParentProcessId
+    (Test-CommandLine $Process 'ui$') -and (Test-CommandLine $worker "worker\s+$([regex]::Escape($me))\s") -and
+        $worker.SessionId -eq 0 -and (Invoke-CimMethod -InputObject $worker -MethodName GetOwnerSid).Sid -eq 'S-1-5-18'
+}
+
+# From: Worker for a task running as this account, Helper for a SYSTEM task, Any from a standard
+# account. The helper shows its prompt in about 0.3 seconds, but UI Automation calls into it have taken
+# up to 25 seconds.
+function Wait-PasswordPrompt([string]$From = 'Worker') {
+    $prompt = Find-Window $isPrompt -TimeoutSeconds $(if ($From -eq 'Worker') { 15 } else { 60 })
+    Assert-True $prompt 'a password prompt'
+    Start-Sleep -Milliseconds 500
+    $prompts = @(Find-Windows $isPrompt)
+    Assert-Equal 1 $prompts.Count 'password prompts on screen'
+    $owner = Get-ProcessInfo $prompts[0].Current.ProcessId
+    $userHop = @(Get-CimInstance Win32_Process -Filter "Name = 'UserHop.exe'" | ForEach-Object { "$($_.ProcessId) in session $($_.SessionId): $($_.CommandLine)" }) -join '; '
+    Assert-True (Test-PromptOwner $prompts[0] $From) "the prompt to come from UserHop's $($From.ToLower()) for this run; it came from $($owner.Name) ($($owner.ExecutablePath)): $($owner.CommandLine). UserHop processes: $userHop"
+    $prompts[0]
+}
+
+function Submit-PasswordPrompt([securestring]$Password = $script:TargetPassword, [string]$Expect, [string]$From = 'Worker') {
+    $prompt = Wait-PasswordPrompt $From
+    if ($Expect) { Assert-True ((Get-Texts $prompt) -match $Expect) "the prompt to say '$Expect', got: $(Get-Texts $prompt)" }
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password)
+    # PasswordField_<n>, numbered after the fields above it, which differ between Windows versions.
+    $elements = $prompt.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+    $field = $elements | Where-Object { $_.Current.AutomationId -like 'PasswordField_*' } | Select-Object -First 1
+    Assert-True $field "a password field; the prompt has: $(@($elements | ForEach-Object { "$($_.Current.AutomationId)=$($_.Current.Name)" }) -join ', ')"
+    try { $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue([Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+    Invoke-Element (Find-Element $prompt 'OkButton')
+}
+
+function Close-PasswordPrompt { Invoke-Element (Find-Element (Wait-PasswordPrompt) 'CancelButton') }
+
+# By automation ID: the button's name is translated.
+$okButton = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty, 'CommandButton_1')
+
+# A UserHop message: a task dialog with an OK button, from the installed UserHop.exe.
+$isMessage = { param($w) $w.Current.ClassName -eq '#32770' -and $w.FindFirst([Windows.Automation.TreeScope]::Descendants, $okButton) -and (Test-UserHopWindow $w) }
+
+function Wait-Message([string]$Pattern, [int]$TimeoutSeconds = 15) {
+    $message = Find-Window { param($w) (& $isMessage $w) -and (Get-Texts $w) -match $Pattern } -TimeoutSeconds $TimeoutSeconds
+    Assert-True $message "a UserHop message matching '$Pattern'"
+    $message
+}
+
+function Close-Message($Message) { Invoke-Element $Message.FindFirst([Windows.Automation.TreeScope]::Descendants, $okButton) }
+
+function Close-AllMessages {
+    for ($i = 0; $i -lt 10; $i++) {
+        $message = Find-Window $isMessage -TimeoutSeconds 1
+        if (-not $message) { return }
+        Close-Message $message
+    }
+}
+
+# --- Saved passwords and the hop task -------------------------------------------------------------
+# $me hops to $targetSid unless the owner and target are given.
+
+# Saves a wrong password for the target the way the task's identity would: as this account, or as
+# SYSTEM for a SYSTEM task. Stands in for the target's password having changed since it was saved. No
+# script file: SYSTEM mustn't run anything an unelevated program could have swapped.
+function Set-WrongSavedPassword([switch]$AsSystem, [string]$Owner = $me, [string]$Target = $targetSid) {
+    $plant = @"
+Add-Type -AssemblyName System.Security
+`$entropy = [Text.Encoding]::UTF8.GetBytes('UserHop/v1/$Owner/$Target')
+`$blob = [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::Unicode.GetBytes('Wrong-UserHop-Test-Password'), `$entropy, 'CurrentUser')
+Set-ItemProperty 'HKLM:\SOFTWARE\UserHop\Secrets\$Owner' -Name '$Target' -Value `$blob -Type Binary
+"@
+    if (-not $AsSystem) { Invoke-Expression $plant; return }
+
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($plant))
+    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -EncodedCommand $encoded"
+    Register-ScheduledTask -TaskName (Get-TemporaryTaskName Plant) -Action $action -Principal (Get-SystemPrincipal) -Force | Out-Null
+    Start-ScheduledTask -TaskName (Get-TemporaryTaskName Plant)
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-ScheduledTask -TaskName (Get-TemporaryTaskName Plant)).State -ne 'Ready' -or (Get-ScheduledTaskInfo -TaskName (Get-TemporaryTaskName Plant)).LastTaskResult -eq 267011) {
+        if ((Get-Date) -gt $deadline) { throw 'Saving the wrong password as SYSTEM didn''t finish.' }
+        Start-Sleep -Milliseconds 300
+    }
+
+    Assert-Equal 0 (Get-ScheduledTaskInfo -TaskName (Get-TemporaryTaskName Plant)).LastTaskResult 'result of saving the wrong password as SYSTEM'
+}
+
+function Get-SavedPassword([string]$Owner = $me, [string]$Target = $targetSid) {
+    $value = Get-ItemProperty "HKLM:\SOFTWARE\UserHop\Secrets\$Owner" -Name $Target -ErrorAction SilentlyContinue
+    if ($value) { [Convert]::ToBase64String($value.$Target) } else { $null }
+}
+
+function Test-SavedPassword([string]$Owner = $me, [string]$Target = $targetSid) { [bool](Get-SavedPassword $Owner $Target) }
+
+# The task ignores a start while a worker still runs, and a worker can take a moment to exit after its
+# prompt or message is closed.
+function Wait-TaskIdle([string]$Owner = $me) {
+    $deadline = (Get-Date).AddSeconds(20)
+    while (($task = Get-ScheduledTask -TaskPath '\UserHop\' -TaskName $Owner -ErrorAction SilentlyContinue) -and $task.State -ne 'Ready') {
+        if ((Get-Date) -gt $deadline) { throw 'The hop task is still running from an earlier step.' }
+        Start-Sleep -Milliseconds 200
+    }
+}
+
+# -WhileBusy for the test of a start while a worker runs.
+function Invoke-Hop([string]$Sid = $targetSid, [switch]$WhileBusy) {
+    if (-not $WhileBusy) { Wait-TaskIdle }
+    Assert-ExitCode (Invoke-App @('hop', $Sid)) 0
+}
+
+# Requests that start the hop task: add, password and remove.
+function Invoke-Request([string[]]$Arguments) {
+    Wait-TaskIdle
+    Invoke-Unelevated $Arguments
+}
+
+function Set-TaskKind([string]$Kind) {
+    Wait-TaskIdle
+    Assert-ExitCode (Invoke-App @('register-task', $me, $Kind)) 0
+}
+
+function Start-OwnTask([string]$Argument) {
+    Wait-TaskIdle
+    $service = New-Object -ComObject Schedule.Service
+    $service.Connect()
+    $null = $service.GetFolder('\UserHop').GetTask($me).Run($Argument)
 }
 
 # Cleanup goes on after a failed step, so one failure can't leave UserHop installed.

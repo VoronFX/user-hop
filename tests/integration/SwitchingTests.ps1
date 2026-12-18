@@ -9,6 +9,8 @@
 # -Cleanup only removes what an interrupted run left behind.
 param(
     [string]$Target,
+    # For unattended runs, such as in a test VM; otherwise the suite asks.
+    [securestring]$TargetPassword,
     [string]$Release = (Join-Path $PSScriptRoot '..\..\artifacts\win-x64\UserHop'),
     [string]$Only,
     [switch]$Cleanup)
@@ -31,12 +33,6 @@ function Stop-Run([string]$Message) { Remove-TestFolders; throw $Message }
 if (-not $Target) { Stop-Run 'Name the other signed-in account with -Target.' }
 if (Test-Path 'HKLM:\SOFTWARE\UserHop') { Stop-Run 'UserHop is installed on this PC. Uninstall it before running the tests.' }
 
-# -1 while the console is between sessions.
-function Get-ConsoleSession {
-    $session = [UserHopTestNative]::WTSGetActiveConsoleSessionId()
-    if ($session -eq [uint32]::MaxValue) { -1 } else { [long]$session }
-}
-
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $mySession = [long][UserHopTestNative]::CurrentSessionId()
 $targetSid = Get-Sid $Target
@@ -46,7 +42,7 @@ if ([UserHopTestNative]::FindSession($Target) -lt 0) { Stop-Run "$Target isn't s
 # Each wrong password the tests plant is followed by the right one, which resets Windows' count of failed
 # sign-ins, so runs don't add up toward a lockout.
 & "$env:SystemRoot\System32\net.exe" accounts | Out-Host
-$script:TargetPassword = Read-Host "Password of $Target (the tests type it into UserHop's prompts)" -AsSecureString
+$script:TargetPassword = if ($TargetPassword) { $TargetPassword } else { Read-Host "Password of $Target (the tests type it into UserHop's prompts)" -AsSecureString }
 
 # Once, here: a mistyped password would otherwise fail a sign-in at every prompt.
 $passwordPointer = [Runtime.InteropServices.Marshal]::SecureStringToGlobalAllocUnicode($script:TargetPassword)
@@ -56,38 +52,16 @@ if ($check -ne 0) { Stop-Run "Windows didn't accept that password for $Target ($
 
 # --- Sessions -------------------------------------------------------------------------------------
 
-$restoreTask = "UserHopTests-Restore-$PID"
-$plantTask = "UserHopTests-Plant-$PID"
-$systemPrincipal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-
 function Get-TargetSession { [long][UserHopTestNative]::FindSession($Target) }
 
-function Wait-Console([long]$Session, [int]$TimeoutSeconds = 20) {
-    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-    while ((Get-ConsoleSession) -ne $Session) {
-        if ((Get-Date) -gt $deadline) { return $false }
-        Start-Sleep -Milliseconds 250
-    }
-
-    $true
-}
-
-# Brings this account back to the screen, as SYSTEM, without a password.
-function Restore-Console {
-    for ($attempt = 0; $attempt -lt 2; $attempt++) {
-        if ((Get-ConsoleSession) -eq $mySession) { return }
-        Start-ScheduledTask -TaskName $restoreTask
-        if (Wait-Console $mySession) { Start-Sleep -Seconds 2; return }
-    }
-
-    throw 'Couldn''t switch back to this account.'
-}
-
-function Assert-Switched([long]$To = (Get-TargetSession)) {
+# -OntoDesktop also checks the target's desktop shows, not its lock screen; only for an administrator.
+function Assert-Switched([long]$To = (Get-TargetSession), [switch]$OntoDesktop) {
     Assert-True ($To -ge 0) 'the target to be signed in'
     $switched = Wait-Console $To
+    $onDesktop = if ($switched -and $OntoDesktop) { Test-OnDesktop $Target } else { $null }
     Restore-Console
     Assert-True $switched 'the screen to switch to the target'
+    Assert-True ($onDesktop -ne $false) "$Target's desktop on screen, not its lock screen"
 }
 
 function Assert-NotSwitched([int]$Seconds = 4) {
@@ -95,158 +69,6 @@ function Assert-NotSwitched([int]$Seconds = 4) {
     $console = Get-ConsoleSession
     Restore-Console
     Assert-Equal $mySession $console 'session on screen'
-}
-
-function Assert-Events([datetime]$Since, [int[]]$Ids) {
-    Start-Sleep -Milliseconds 500
-    $logged = @(Get-UserHopEvents $Since | ForEach-Object Id)
-    foreach ($id in $Ids) { Assert-True ($logged -contains $id) "event $id, got $($logged -join ', ')" }
-}
-
-# --- Prompts and dialogs --------------------------------------------------------------------------
-
-# Only windows of a running installed UserHop.exe, which sits in an admin-only folder: another program
-# could open a look-alike prompt to catch the password.
-function Test-UserHopWindow($Window) {
-    $process = Get-Process -Id $Window.Current.ProcessId -ErrorAction SilentlyContinue
-    [bool]($process -and $process.Path -eq $script:InstalledApp)
-}
-
-$isPrompt = { param($w) $w.Current.ClassName -eq 'Credential Dialog Xaml Host' }
-
-function Get-ProcessInfo([int]$Id) { Get-CimInstance Win32_Process -Filter "ProcessId = $Id" }
-
-function Test-CommandLine($Process, [string]$Arguments) {
-    $Process -and $Process.ExecutablePath -eq $script:InstalledApp -and $Process.CommandLine -match "^`"?$([regex]::Escape($script:InstalledApp))`"?\s+$Arguments"
-}
-
-# Any program running as this account can start the installed UserHop.exe ui itself and show a genuine
-# UserHop prompt. So the prompt must come from the process that asks for this run: the elevated worker
-# of a task running as this account, or for a SYSTEM task the helper started by the SYSTEM worker for
-# this account. Unelevated programs can't start or fake either.
-function Test-PromptOwner($Window, [string]$From) {
-    $owner = Get-ProcessInfo $Window.Current.ProcessId
-    if ($From -eq 'Worker') {
-        return (Test-CommandLine $owner 'worker\s') -and [UserHopTestNative]::IsProcessElevated($owner.ProcessId)
-    }
-
-    $worker = Get-ProcessInfo $owner.ParentProcessId
-    (Test-CommandLine $owner 'ui$') -and (Test-CommandLine $worker "worker\s+$([regex]::Escape($me))\s") -and
-        $worker.SessionId -eq 0 -and (Invoke-CimMethod -InputObject $worker -MethodName GetOwnerSid).Sid -eq 'S-1-5-18'
-}
-
-# From: Worker for a task running as this account, Helper for a SYSTEM task. The helper shows its prompt
-# in about 0.3 seconds, but UI Automation calls into it have taken up to 25 seconds here.
-function Wait-PasswordPrompt([string]$From = 'Worker') {
-    $prompt = Find-Window $isPrompt -TimeoutSeconds $(if ($From -eq 'Helper') { 60 } else { 15 })
-    Assert-True $prompt 'a password prompt'
-    Start-Sleep -Milliseconds 500
-    $prompts = @(Find-Windows $isPrompt)
-    Assert-Equal 1 $prompts.Count 'password prompts on screen'
-    $owner = Get-ProcessInfo $prompts[0].Current.ProcessId
-    Assert-True (Test-PromptOwner $prompts[0] $From) "the prompt to come from UserHop's $($From.ToLower()) for this run; it came from: $($owner.CommandLine)"
-    $prompts[0]
-}
-
-function Submit-PasswordPrompt([securestring]$Password = $script:TargetPassword, [string]$Expect, [string]$From = 'Worker') {
-    $prompt = Wait-PasswordPrompt $From
-    if ($Expect) { Assert-True ((Get-Texts $prompt) -match $Expect) "the prompt to say '$Expect', got: $(Get-Texts $prompt)" }
-    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password)
-    try { (Find-Element $prompt 'PasswordField_1').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue([Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)) }
-    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
-    Invoke-Element (Find-Element $prompt 'OkButton')
-}
-
-function Close-PasswordPrompt { Invoke-Element (Find-Element (Wait-PasswordPrompt) 'CancelButton') }
-
-# By automation ID: the button's name is translated.
-$okButton = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty, 'CommandButton_1')
-
-# A UserHop message: a task dialog with an OK button, from the installed UserHop.exe.
-$isMessage = { param($w) $w.Current.ClassName -eq '#32770' -and $w.FindFirst([Windows.Automation.TreeScope]::Descendants, $okButton) -and (Test-UserHopWindow $w) }
-
-function Wait-Message([string]$Pattern) {
-    $message = Find-Window { param($w) (& $isMessage $w) -and (Get-Texts $w) -match $Pattern }
-    Assert-True $message "a UserHop message matching '$Pattern'"
-    $message
-}
-
-function Close-Message($Message) { Invoke-Element $Message.FindFirst([Windows.Automation.TreeScope]::Descendants, $okButton) }
-
-function Close-AllMessages {
-    for ($i = 0; $i -lt 10; $i++) {
-        $message = Find-Window $isMessage -TimeoutSeconds 1
-        if (-not $message) { return }
-        Close-Message $message
-    }
-}
-
-# --- Saved passwords ------------------------------------------------------------------------------
-
-# Saves a wrong password for the target the way the task's identity would: as this account, or as
-# SYSTEM for a SYSTEM task. Stands in for the target's password having changed since it was saved. No
-# script file: SYSTEM mustn't run anything an unelevated program could have swapped.
-function Set-WrongSavedPassword([switch]$AsSystem) {
-    $plant = @"
-Add-Type -AssemblyName System.Security
-`$entropy = [Text.Encoding]::UTF8.GetBytes('UserHop/v1/$me/$targetSid')
-`$blob = [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::Unicode.GetBytes('Wrong-UserHop-Test-Password'), `$entropy, 'CurrentUser')
-Set-ItemProperty 'HKLM:\SOFTWARE\UserHop\Secrets\$me' -Name '$targetSid' -Value `$blob -Type Binary
-"@
-    if (-not $AsSystem) { Invoke-Expression $plant; return }
-
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($plant))
-    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -EncodedCommand $encoded"
-    Register-ScheduledTask -TaskName $plantTask -Action $action -Principal $systemPrincipal -Force | Out-Null
-    Start-ScheduledTask -TaskName $plantTask
-    $deadline = (Get-Date).AddSeconds(30)
-    while ((Get-ScheduledTask -TaskName $plantTask).State -ne 'Ready' -or (Get-ScheduledTaskInfo -TaskName $plantTask).LastTaskResult -eq 267011) {
-        if ((Get-Date) -gt $deadline) { throw 'Saving the wrong password as SYSTEM didn''t finish.' }
-        Start-Sleep -Milliseconds 300
-    }
-
-    Assert-Equal 0 (Get-ScheduledTaskInfo -TaskName $plantTask).LastTaskResult 'result of saving the wrong password as SYSTEM'
-}
-
-function Get-SavedPassword {
-    $value = Get-ItemProperty "HKLM:\SOFTWARE\UserHop\Secrets\$me" -Name $targetSid -ErrorAction SilentlyContinue
-    if ($value) { [Convert]::ToBase64String($value.$targetSid) } else { $null }
-}
-
-function Test-SavedPassword { [bool](Get-SavedPassword) }
-
-# The task ignores a start while a worker still runs, and a worker can take a moment to exit after its
-# prompt or message is closed.
-function Wait-TaskIdle {
-    $deadline = (Get-Date).AddSeconds(20)
-    while (($task = Get-ScheduledTask -TaskPath '\UserHop\' -TaskName $me -ErrorAction SilentlyContinue) -and $task.State -ne 'Ready') {
-        if ((Get-Date) -gt $deadline) { throw 'The hop task is still running from an earlier step.' }
-        Start-Sleep -Milliseconds 200
-    }
-}
-
-# -WhileBusy for the test of a start while a worker runs.
-function Invoke-Hop([string]$Sid = $targetSid, [switch]$WhileBusy) {
-    if (-not $WhileBusy) { Wait-TaskIdle }
-    Assert-ExitCode (Invoke-App @('hop', $Sid)) 0
-}
-
-# Requests that start the hop task: add, password and remove.
-function Invoke-Request([string[]]$Arguments) {
-    Wait-TaskIdle
-    Invoke-Unelevated $Arguments
-}
-
-function Set-TaskKind([string]$Kind) {
-    Wait-TaskIdle
-    Assert-ExitCode (Invoke-App @('register-task', $me, $Kind)) 0
-}
-
-function Start-OwnTask([string]$Argument) {
-    Wait-TaskIdle
-    $service = New-Object -ComObject Schedule.Service
-    $service.Connect()
-    $null = $service.GetFolder('\UserHop').GetTask($me).Run($Argument)
 }
 
 # --- Tests ----------------------------------------------------------------------------------------
@@ -268,8 +90,6 @@ $hopsBefore = Get-HopSids
 $hookFiles = @("$script:WorkDirectory\prehop.txt", "$script:WorkDirectory\posthop.txt")
 $script:SignedOut = $null
 try {
-    $restoreAction = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\tscon.exe" -Argument "$mySession /dest:console"
-    Register-ScheduledTask -TaskName $restoreTask -Action $restoreAction -Principal $systemPrincipal | Out-Null
     Install-UserHopForTests
     Set-TaskKind 'user'
 
@@ -291,7 +111,7 @@ try {
     Invoke-SwitchTest 'a hop switches to the target' {
         $since = Get-Date
         Invoke-Hop
-        Assert-Switched
+        Assert-Switched -OntoDesktop
         Assert-Events $since 1000
     }
 
@@ -399,7 +219,7 @@ try {
         $since = Get-Date
         Invoke-Hop
         Submit-PasswordPrompt -From Helper
-        Assert-Switched
+        Assert-Switched -OntoDesktop
         Assert-Events $since 1003, 1000
         Invoke-Hop
         Assert-Switched
@@ -486,7 +306,8 @@ try {
         try {
             Invoke-Button (Wait-Page $isUserHop 'Add a hop') 'Add a hop'
             $page = Wait-Page $isUserHop 'Which account'
-            Assert-True (-not (Find-Button $page $env:USERNAME)) 'this account not to be offered'
+            $offeredMe = Find-Button $page $env:USERNAME | Where-Object { ($_.Current.Name -split "`n")[0].Trim() -eq $env:USERNAME }
+            Assert-True (-not $offeredMe) 'this account not to be offered'
             Invoke-Button $page $Target
             $page = Wait-Page $isUserHop "Add a hop to $([regex]::Escape($Target))"
             $checkbox = $page.FindFirst([Windows.Automation.TreeScope]::Descendants, (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::CheckBox)))
@@ -546,7 +367,7 @@ finally {
         $sids = @($targetSid) + @($script:SignedOut | Where-Object { $_ } | ForEach-Object Sid)
         $null = Remove-TestHops $sids @($Target, 'UhTestOut')
     }
-    Invoke-Cleanup 'delete the temporary tasks' { foreach ($task in $restoreTask, $plantTask) { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue } }
+    Invoke-Cleanup 'delete the temporary tasks' { Remove-TemporaryTasks }
     Invoke-Cleanup 'delete the test folders' { Remove-TestFolders }
 }
 
