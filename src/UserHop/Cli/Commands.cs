@@ -1,67 +1,51 @@
 using System.Security.Cryptography;
-using UserHop;
 
-internal static class Program
+namespace UserHop;
+
+// The commands a person runs: in a terminal, which shows their output, or from a shortcut or script,
+// where errors appear in a dialog and only status and help show their output.
+internal static class Commands
 {
-    [STAThread]
-    private static int Main(string[] args)
-    {
-        ProcessHardening.Apply();
-        try
-        {
-            var command = CliCommand.Parse(args);
-            switch (command.Verb)
-            {
-                case CliVerb.Install:
-                    Installer.Install(command.AddToPath, Console.Out);
-                    break;
-                case CliVerb.Uninstall:
-                    Installer.Uninstall(Console.Out);
-                    break;
-                case CliVerb.Add:
-                    Hops.Add(command.User!, command.OnDesktop, command.TaskKind, command.Hotkey, Console.Out);
-                    break;
-                case CliVerb.Remove:
-                    Hops.Remove(command.User!, Console.Out);
-                    break;
-                case CliVerb.Status:
-                    return StatusReport.Write(Console.Out) ? 0 : 1;
-                case CliVerb.Hop:
-                    return SwitchTo(command);
-                case CliVerb.Hook:
-                    Hops.SetHook(command.HookKind!.Value, command.Command, command.User, Console.Out);
-                    break;
-                case CliVerb.Hotkey:
-                    Hops.SetHotkey(command.User!, command.Hotkey, Console.Out);
-                    break;
-                case CliVerb.Password:
-                    _ = Launcher.Request(WorkerOperation.SetPassword, Account.Resolve(command.User!).Sid);
-                    Console.WriteLine("A password prompt opens on this screen.");
-                    break;
-                default:
-                    Console.WriteLine($"UserHop {AppVersion.Text}");
-                    Console.WriteLine(CliCommand.Usage);
-                    break;
-            }
 
-            return 0;
-        }
-        catch (UserHopException e)
+    public static int Run(CliCommand command, TextWriter output)
+    {
+        switch (command.Verb)
         {
-            Console.Error.WriteLine(e.Message);
-            return 1;
-        }
-#pragma warning disable CA1031 // Last-resort handler: a message instead of the runtime's crash dump.
-        catch (Exception e)
-#pragma warning restore CA1031
-        {
-            Console.Error.WriteLine($"UserHop failed unexpectedly. {e.GetType().Name}: {e.Message}");
-            return 1;
+            case CliVerb.Install:
+                Installer.Install(command.AddToPath, AppFiles.InstallSource, output);
+                return 0;
+            case CliVerb.Uninstall:
+                Installer.Uninstall(output);
+                return 0;
+            case CliVerb.Add:
+                Hops.Add(command.User!, command.OnDesktop, command.TaskKind, command.Hotkey, output);
+                return 0;
+            case CliVerb.Remove:
+                Hops.Remove(command.User!, output);
+                return 0;
+            case CliVerb.Status:
+                return StatusReport.Write(output) ? 0 : 1;
+            case CliVerb.Hop:
+                return SwitchTo(command, output);
+            case CliVerb.Hook:
+                Hops.SetHook(command.HookKind!.Value, command.Command, command.User, output);
+                return 0;
+            case CliVerb.Hotkey:
+                Hops.SetHotkey(command.User!, command.Hotkey, output);
+                return 0;
+            case CliVerb.Password:
+                _ = Launcher.Request(WorkerOperation.SetPassword, Account.Resolve(command.User!).Sid);
+                output.WriteLine("A password prompt opens on this screen.");
+                return 0;
+            default:
+                output.WriteLine($"UserHop {AppVersion.Text}");
+                output.WriteLine(CliCommand.Usage);
+                return 0;
         }
     }
 
     // Through the caller's task when they have one; otherwise, or with --password, once without saving.
-    private static int SwitchTo(CliCommand command)
+    private static int SwitchTo(CliCommand command, TextWriter output)
     {
         var target = Account.Resolve(command.User!);
         if (command.Password is null && Hops.IsSetUp(target))
@@ -69,8 +53,8 @@ internal static class Program
             var launcher = Launcher.Request(WorkerOperation.Hop, target.Sid);
             if (command.Timing)
             {
-                Console.WriteLine($"Launcher: {launcher}. Task start requested at {DateTime.Now:HH:mm:ss.fff}.");
-                Console.WriteLine("The worker's timings are in the Application event log: source UserHop, event 1000.");
+                output.WriteLine($"Launcher: {launcher}. Task start requested at {DateTime.Now:HH:mm:ss.fff}.");
+                output.WriteLine("The worker's timings are in the Application event log: source UserHop, event 1000.");
             }
 
             return 0;
@@ -94,7 +78,7 @@ internal static class Program
             result = OneTimeHop.Run(target, password, timer);
             if (command.Timing)
             {
-                Console.WriteLine($"One-time switch: {timer}.");
+                output.WriteLine($"One-time switch: {timer}.");
             }
         }
         else if (command.Password is not null)
@@ -104,10 +88,10 @@ internal static class Program
         }
         else
         {
-            result = OneTimeHop.RunElevated(target);
+            result = OneTimeHop.RunElevated(target, AppFiles.WindowlessPath);
         }
 
-        Console.WriteLine(result switch
+        output.WriteLine(result switch
         {
             OneTimeResult.SignInScreen => $"{target.Name} isn't signed in; showing the sign-in screen.",
             OneTimeResult.Cancelled => "Cancelled.",

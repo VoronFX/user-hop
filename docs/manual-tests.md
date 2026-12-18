@@ -2,16 +2,16 @@
 
 Run this list before a release, on a machine with two admin accounts, A and B, and a standard account C, all signed in. Check the Application event log (source `UserHop`) after each step.
 
-Most of it is automated, against the published exes in `artifacts\win-x64\UserHop`:
+Most of it is automated, against the published `UserHop.exe` in `artifacts\win-x64\UserHop`:
 
-- `tests/integration/AdminTests.ps1`, run by CI and from any administrator terminal on a PC without UserHop: 1–3, 4 and 14 without the switch, 5 (its targets are standard accounts), 6 without signing in as C (the confirmation answered both ways, and `--run-as me` refused), 15, 16 and 17 from the command line, setting the hotkey in 24, the jump list's contents in 26, the Install page in 27, 28, 32 with the file kept in use by a UserHop process, the Settings entry's values in 33, and 38–40. Run from the account on screen, it also opens UserHop's windows; CI skips those tests.
-- `SwitchingTests.ps1 -Target <B>`, run as administrator as A with B signed in: 4, 8, 10, 11 and 12 (with a SYSTEM task for A instead of C's), 14, 18–21, pressing the hotkey in 24, 25, 29 for an admin (without checking which existing hops are left out), the one-click switch and removing a hop in 30, the piped password in 35, 36 through userhop.com, and 37. Hops from both task kinds are checked to show B's desktop, not its lock screen. It asks for B's password once and fills UserHop's prompts with it; the screen switches back and forth for about five minutes.
+- `tests/integration/AdminTests.ps1`, run by CI and from any administrator terminal on a PC without UserHop: 1–3, 4 and 14 without the switch, 5 (its targets are standard accounts), 6 without signing in as C (the confirmation answered both ways, and `--run-as me` refused), 15, 16 and 17 from the command line, setting the hotkey in 24, the jump list's contents in 26, the Install page in 27, 28, 32 with the file kept in use by a UserHop process, the Settings entry's values in 33, 36's console check for the window, and 38–40. Run from the account on screen, it also opens UserHop's windows; CI skips those tests.
+- `SwitchingTests.ps1 -Target <B>`, run as administrator as A with B signed in: 4, 8, 10, 11 and 12 (with a SYSTEM task for A instead of C's), 14, 18–21, pressing the hotkey in 24, 25, 29 for an admin (without checking which existing hops are left out), the one-click switch and removing a hop in 30, the piped password in 35, 36 from a terminal, and 37. Hops from both task kinds are checked to show B's desktop, not its lock screen. It asks for B's password once and fills UserHop's prompts with it; the screen switches back and forth for about five minutes.
 - `StandardAccountTests.ps1 -Standard <C>`, run as administrator as A with C signed in: 6 after the UAC prompt (the confirmation, C's password prompt on C's own screen, and `status` as C), 9, 11 with C hopping to A, and 22 from C. It needs a VM, since C could read A's password from its prompt there, unless given `-AllowRealPc`.
 - `RemoteDesktopTests.ps1 -Target <B> -Outsider <D>`, run as administrator in a Remote Desktop session of A, with B and D signed in at the PC: 22 from both task kinds, and 23.
-- `tests/vm/Invoke-VmTests.ps1` runs all four inside a Hyper-V VM, so nothing switches on your own screen. It restores a checkpoint with A on screen and B and C signed in, C outside Remote Desktop Users and serving as D; copies in the release and the tests; and connects to the VM over Remote Desktop when a suite asks.
+- `tests/vm/Invoke-VmTests.ps1` runs all four inside a Hyper-V VM, so nothing switches on your own screen. It restores a checkpoint with A on screen and B and C signed in, C outside Remote Desktop Users and serving as D; copies in the release and the tests; and connects to the VM over Remote Desktop when a suite asks. With `-WindowedCopy`, install adds `UserHopW.exe` as on Windows before 11 24H2, so that layout runs through the suites too.
 - `-Only <pattern>` runs the tests whose names match, plus the setup tests they build on. After an interrupted run, run a suite with `-Cleanup`. On Windows 11 outside a VM, the suites that type passwords need `-AllowRealPc`: Windows 11 draws the password prompt in its credential broker, which doesn't record which program asked for it.
 
-Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Properties (24), pinning (26), installing from the window (27), the shield for a standard account (29), the rest of 30, 31, the Settings window in 33, 34, and the rest of 36 (`UserHop.exe to A` as A, and no console window).
+Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Properties (24), pinning (26), installing from the window (27), the shield for a standard account (29), the rest of 30, 31, the Settings window in 33, 34, the rest of 36 (`UserHop.exe to A` as A), and 41 on a real Windows 10 PC.
 
 ## Install
 
@@ -62,19 +62,19 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 
 ## Setup window
 
-27. On a PC without UserHop, open `UserHop.exe` from the unzipped release: "Install UserHop?" with the PATH checkbox. Install asks for administrator approval, then opens the installed UserHop. "UserHop" is in Start for every account.
-28. Opened from the release folder while installed, it offers "Reinstall" for the same version, "Update" for a newer one, and "Open the installed UserHop".
+27. On a PC without UserHop, open the downloaded `UserHop.exe`: "Install UserHop?" with the PATH checkbox. Install asks for administrator approval, then opens the installed UserHop. "UserHop" is in Start for every account.
+28. The downloaded copy, opened while UserHop is installed, it offers "Reinstall" for the same version, "Update" for a newer one, and "Open the installed UserHop".
 29. As A in the installed UserHop: Add a hop lists the other enabled accounts, without A and existing hops. Pick B, tick the desktop checkbox, Set up, Enter the password: both shortcuts exist and the hop works. A standard account's first hop shows the shield and asks an administrator.
 30. The main page switches to B in one click. Change or remove a hop: change the password, add a desktop shortcut, remove the hop. Cancel and Esc go back a page; on the main page they close the window.
 31. Uninstall from the window asks for approval, then reports the folder is deleted at the next restart.
-32. With the window open in another account, Update from a newer release folder succeeds; `C:\Program Files\UserHop` holds a `*.old` file until the next restart. A copy with a lower version offers only "Open the installed UserHop", and `userhop install` from it refuses.
+32. With the window open in another account, Update from a newer downloaded copy succeeds; `C:\Program Files\UserHop` holds a `*.old` file until the next restart. A copy with a lower version offers only "Open the installed UserHop", and `userhop install` from it refuses.
 33. Settings > Apps lists UserHop with its version, publisher and a link to the repo. Its Uninstall opens the window's uninstall confirmation.
 
 ## One-time switches
 
-34. On a PC without UserHop installed, from the unzipped release in a normal terminal: `userhop to B` shows the administrator prompt, then B's password prompt, and switches. Nothing is saved: there's no `HKLM\SOFTWARE\UserHop`. Cancelling either prompt prints "Cancelled.". From standard account C, `userhop to A` works the same way after an administrator approves the prompt.
+34. On a PC without UserHop installed, with the downloaded `UserHop.exe` in a normal terminal: `UserHop.exe to B` shows the administrator prompt, then B's password prompt, and switches. Nothing is saved: there's no `HKLM\SOFTWARE\UserHop`. Cancelling either prompt prints "Cancelled.". From standard account C, `userhop to A` works the same way after an administrator approves the prompt.
 35. In an administrator terminal: `userhop to B --password <B's password>` switches with no prompts; a wrong password fails with the Windows error. `echo <password> | userhop to B --password -` switches too, and `--password -` without piped input asks without echoing. In a normal terminal `--password` is refused.
-36. A shortcut to `UserHop.exe to B` switches without a console window: through the task with a hop set up, otherwise as in 34. `UserHop.exe to A` as A says "You're already signed in as A." without an administrator prompt.
+36. A shortcut to `UserHop.exe to B` (`UserHopW.exe` on Windows before 11 24H2) switches without a console window: through the task with a hop set up, otherwise as in 34. `UserHop.exe to A` as A says "You're already signed in as A." without an administrator prompt.
 37. With A's hop to B set up, `userhop to B --password ...` in an administrator terminal switches once and leaves A's saved password unchanged.
 
 ## Uninstall
@@ -82,3 +82,7 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 38. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone. A's hop shortcuts stay, and the output says to delete them. `C:\Program Files\UserHop` is gone, or scheduled for deletion at restart when uninstall ran from it. Reinstall, set up a hop, then uninstall from the window: A's shortcuts, icons and `HKCU\Software\UserHop` are gone too.
 39. Run `userhop uninstall` again: it finishes without errors and removes `C:\Program Files\UserHop` from PATH if it's still there.
 40. Uninstall while UserHop runs in another account (its window open there), so deletion is postponed: `C:\Program Files\UserHop` holds only `*.old` files. Install again before restarting, then restart: the new install still works.
+
+## Windows 10
+
+41. On Windows 10, install puts `UserHopW.exe` next to `UserHop.exe`. Shortcuts, hotkeys, the jump list and the task run it, and no console window shows. Opening the downloaded `UserHop.exe` shows a console window only for a moment; `UserHop.exe help` in a terminal prints the help.

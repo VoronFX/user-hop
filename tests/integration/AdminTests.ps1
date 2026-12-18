@@ -8,10 +8,7 @@ param([string]$Release = (Join-Path $PSScriptRoot '..\..\artifacts\win-x64\UserH
 . (Join-Path $PSScriptRoot 'TestKit.ps1')
 $script:TestFilter = $Only
 
-$script:Cli = (Resolve-Path (Join-Path $Release 'userhop.com')).Path
-$script:ReleaseApp = (Resolve-Path (Join-Path $Release 'UserHop.exe')).Path
-$script:InstallDirectory = Join-Path $env:ProgramFiles 'UserHop'
-$script:InstalledApp = Join-Path $script:InstallDirectory 'UserHop.exe'
+Set-ReleasePaths $Release
 Write-Environment
 if (-not (Test-Administrator)) { throw 'Run the admin tests as administrator.' }
 New-TestFolders
@@ -40,7 +37,7 @@ function Assert-DesktopSession { if (-not (Test-DesktopSession)) { Skip-Test 'wi
 
 # The page the release copy's window opens on, which depends on the installed version.
 function Assert-ReleasePage([string]$Pattern, [string[]]$Buttons, [string[]]$Absent = @()) {
-    $process = [Diagnostics.Process]::Start($script:ReleaseApp)
+    $process = [Diagnostics.Process]::Start($script:Cli)
     try {
         $page = Wait-Page { param($w) $w.Current.ProcessId -eq $process.Id } $Pattern
         foreach ($button in $Buttons) { Assert-True (Find-Button $page $button) "a '$button' button; the window shows: $(Get-Texts $page)" }
@@ -86,7 +83,8 @@ try {
 
     Invoke-Test 'install' -Setup {
         Assert-ExitCode (Invoke-Cli @('install')) 0
-        foreach ($file in 'UserHop.exe', 'userhop.com') { Assert-True (Test-Path (Join-Path $script:InstallDirectory $file)) "$file in $script:InstallDirectory" }
+        foreach ($file in @($script:InstalledProgram, $script:InstalledApp) | Select-Object -Unique) { Assert-True (Test-Path $file) "$file" }
+        if (-not $script:WindowedCopy) { Assert-True (-not (Test-Path (Join-Path $script:InstallDirectory 'UserHopW.exe'))) 'no windowed copy on this Windows' }
         Assert-Equal $script:InstallDirectory (Get-ItemProperty 'HKLM:\SOFTWARE\UserHop').InstallDirectory 'InstallDirectory'
         $secrets = (Get-Acl 'HKLM:\SOFTWARE\UserHop\Secrets').Sddl
         Assert-True ($secrets -match 'D:PA?I?\(A;CI;KA;;;SY\)\(A;CI;KA;;;BA\)$') "Secrets readable only by SYSTEM and Administrators, got $secrets"
@@ -95,6 +93,7 @@ try {
 
         $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\UserHop'
         Assert-Equal "`"$script:InstalledApp`" uninstall" $entry.UninstallString 'UninstallString'
+        Assert-Equal "`"$script:InstalledProgram`" uninstall" $entry.QuietUninstallString 'QuietUninstallString'
         Assert-True ($entry.DisplayVersion -match '^\d+\.\d+\.\d+$') "a three-part DisplayVersion, got '$($entry.DisplayVersion)'"
         Assert-True ($entry.Publisher -and $entry.URLInfoAbout -like 'https://github.com/*') 'Publisher and URLInfoAbout'
 
@@ -109,6 +108,22 @@ try {
         $result = Invoke-Cli @('status')
         Assert-Output $result 'is installed in'
         Assert-True ($result.Output -notmatch 'is missing from|Non-admin accounts can change') "no installation problems, got:`n$($result.Output)"
+    }
+
+    # One UserHop.exe serves terminals and shortcuts; Windows before 11 24H2 gets UserHopW.exe for the latter.
+    Invoke-Test 'UserHop opens its window without a console window, and prints in a terminal' {
+        Assert-DesktopSession
+        $process = Start-Process $script:InstalledApp -PassThru
+        try {
+            $null = Wait-Page { param($w) $w.Current.ProcessId -eq $process.Id } 'first hop|Add a hop'
+            $consoles = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id)" | Where-Object Name -in 'conhost.exe', 'OpenConsole.exe', 'WindowsTerminal.exe')
+            Assert-Equal 0 $consoles.Count 'console windows opened for it'
+        }
+        finally { if (-not $process.HasExited) { $process.Kill() } }
+
+        $help = Invoke-Cli @('help')
+        Assert-ExitCode $help 0
+        Assert-Output $help 'Usage:'
     }
 
     Invoke-Test 'the release copy offers reinstall or update by the installed version, and only the installed one when that''s newer' {
@@ -178,7 +193,7 @@ try {
 
     Invoke-Test 'a standard account can''t make its hop task run as itself' {
         $credential = New-Object pscredential($c.Name, (ConvertTo-SecureString $c.Password -AsPlainText -Force))
-        $result = Invoke-Program (Join-Path $script:InstallDirectory 'userhop.com') @('add', $env:USERNAME, '--run-as', 'me') -Credential $credential
+        $result = Invoke-Program $script:InstalledProgram @('add', $env:USERNAME, '--run-as', 'me') -Credential $credential
         Assert-ExitCode $result 1
         Assert-Output $result 'Standard accounts can''t use --run-as me'
     }
@@ -256,8 +271,8 @@ try {
         $running = Start-InUse
         try {
             Assert-ExitCode (Invoke-Cli @('install')) 0
-            Assert-True (Get-ChildItem $script:InstallDirectory -Filter 'UserHop.exe.*.old') 'a .old copy of the running UserHop.exe'
-            Assert-True (Test-Path $script:InstalledApp) 'the new UserHop.exe'
+            Assert-True (Get-ChildItem $script:InstallDirectory -Filter "$(Split-Path -Leaf $script:InstalledApp).*.old") "a .old copy of the running $(Split-Path -Leaf $script:InstalledApp)"
+            Assert-True (Test-Path $script:InstalledApp) "the new $(Split-Path -Leaf $script:InstalledApp)"
         }
         finally { $running.Kill() }
     }
@@ -289,8 +304,9 @@ try {
             Assert-True (-not (Test-Path $script:InstalledApp)) 'the running UserHop.exe renamed away'
             Assert-ExitCode (Invoke-Cli @('install')) 0
             $new = @(Get-PendingDeletes | Where-Object { $_ -and $pendingBefore -notcontains $_ })
-            Assert-True ($new | Where-Object { $_ -like '*UserHop.exe.*.old' }) 'the running copy scheduled under a .old name'
-            Assert-True (-not ($new | Where-Object { $_ -like '*\UserHop.exe' })) 'UserHop.exe itself not scheduled for deletion'
+            $file = Split-Path -Leaf $script:InstalledApp
+            Assert-True ($new | Where-Object { $_ -like "*$file.*.old" }) 'the running copy scheduled under a .old name'
+            Assert-True (-not ($new | Where-Object { $_ -like "*\$file" })) "$file itself not scheduled for deletion"
         }
         finally {
             $running.Kill()

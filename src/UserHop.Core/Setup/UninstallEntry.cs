@@ -22,7 +22,7 @@ internal static class UninstallEntry
 
         // Settings runs this without admin rights; UserHop.exe then asks to confirm and elevates.
         key.SetValue("UninstallString", $"\"{config.WorkerPath}\" uninstall");
-        key.SetValue("QuietUninstallString", $"\"{config.CliPath}\" uninstall");
+        key.SetValue("QuietUninstallString", $"\"{config.ProgramPath}\" uninstall");
         key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
         key.SetValue("EstimatedSize", (int)(Directory.EnumerateFiles(config.InstallDirectory).Sum(file => new FileInfo(file).Length) / 1024), RegistryValueKind.DWord);
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);

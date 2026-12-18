@@ -1,4 +1,4 @@
-# Helpers shared by the integration suites. They drive the published userhop.com and UserHop.exe and
+# Helpers shared by the integration suites. They drive the published UserHop.exe and
 # check the results in the registry, Task Scheduler and the file system.
 # Dot-source it into a suite only, and call its functions from that suite: they read the suite's script
 # variables ($script:..., $me, $targetSid), which PowerShell looks up in whichever script is running.
@@ -675,7 +675,7 @@ function Test-PromptOwner($Window, [string]$From) {
     if ($owner -and $owner.Name -eq 'CredentialUIBroker.exe' -and [Environment]::OSVersion.Version.Build -ge 22000) {
         if (-not $script:BrokerPromptsAllowed) { return $false }
         $brokers = @(Get-CimInstance Win32_Process -Filter "Name = 'CredentialUIBroker.exe' AND SessionId = $($owner.SessionId)")
-        $requester = Get-CimInstance Win32_Process -Filter "Name = 'UserHop.exe'" | Where-Object { Test-Requester $_ $From } | Select-Object -First 1
+        $requester = Get-CimInstance Win32_Process -Filter "Name = '$(Split-Path -Leaf $script:InstalledApp)'" | Where-Object { Test-Requester $_ $From } | Select-Object -First 1
         return $owner.ExecutablePath -eq "$env:SystemRoot\System32\CredentialUIBroker.exe" -and $brokers.Count -eq 1 -and
             $requester -and $owner.CreationDate -gt $requester.CreationDate
     }
@@ -684,6 +684,7 @@ function Test-PromptOwner($Window, [string]$From) {
 }
 
 function Test-Requester($Process, [string]$From) {
+
     if ($From -eq 'Worker') {
         return (Test-CommandLine $Process 'worker\s') -and [UserHopTestNative]::IsProcessElevated($Process.ProcessId)
     }
@@ -702,7 +703,7 @@ function Wait-PasswordPrompt([string]$From = 'Worker') {
     $prompts = @(Find-Windows $isPrompt)
     Assert-Equal 1 $prompts.Count 'password prompts on screen'
     $owner = Get-ProcessInfo $prompts[0].Current.ProcessId
-    $userHop = @(Get-CimInstance Win32_Process -Filter "Name = 'UserHop.exe'" | ForEach-Object { "$($_.ProcessId) in session $($_.SessionId): $($_.CommandLine)" }) -join '; '
+    $userHop = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'UserHop%.exe'" | ForEach-Object { "$($_.ProcessId) in session $($_.SessionId): $($_.CommandLine)" }) -join '; '
     $hint = if ($owner -and $owner.Name -eq 'CredentialUIBroker.exe' -and -not $script:BrokerPromptsAllowed) { ' Windows 11 shows it in its credential broker, which can''t be tied to UserHop; run the tests in a VM, or pass -AllowRealPc.' } else { '' }
     Assert-True (Test-PromptOwner $prompts[0] $From) "the prompt to come from UserHop's $($From.ToLower()) for this run; it came from $($owner.Name) ($($owner.ExecutablePath)): $($owner.CommandLine). UserHop processes: $userHop.$hint"
     $prompts[0]
@@ -838,6 +839,17 @@ foreach (`$name in @($nameList)) { foreach (`$folder in `$folders) { Remove-Item
 "@
 }
 
+# UserHop.exe in the release folder, and where install puts it. Shortcuts, the jump list and the tasks
+# run $InstalledApp: UserHopW.exe where install adds it (Windows before 11 24H2, or when a test run asks
+# with USERHOP_TEST_WINDOWED_COPY=1), otherwise UserHop.exe.
+function Set-ReleasePaths([string]$Release) {
+    $script:Cli = (Resolve-Path (Join-Path $Release 'UserHop.exe')).Path
+    $script:InstallDirectory = Join-Path $env:ProgramFiles 'UserHop'
+    $script:InstalledProgram = Join-Path $script:InstallDirectory 'UserHop.exe'
+    $script:WindowedCopy = [Environment]::OSVersion.Version.Build -lt 26100 -or $env:USERHOP_TEST_WINDOWED_COPY -eq '1'
+    $script:InstalledApp = Join-Path $script:InstallDirectory $(if ($script:WindowedCopy) { 'UserHopW.exe' } else { 'UserHop.exe' })
+}
+
 $script:InstallMarker = 'HKLM:\SOFTWARE\UserHopTests'
 $script:RemoteDesktopUserMarker = 'HKLM:\SOFTWARE\UserHopTestsRemoteDesktopUser'
 $script:RemoteDesktopUsers = 'S-1-5-32-555'
@@ -919,7 +931,7 @@ function Start-InUse {
 # worker the step just started has appeared.
 function Stop-UserHopProcesses {
     Start-Sleep -Seconds 2
-    Get-Process UserHop -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-Process UserHop, UserHopW -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 
 function Get-Sid([string]$Name) { (New-Object Security.Principal.NTAccount($Name)).Translate([Security.Principal.SecurityIdentifier]).Value }

@@ -6,105 +6,114 @@ internal static class Program
     private static int Main(string[] args)
     {
         ProcessHardening.Apply();
+        var terminal = Terminal.Attach();
         try
         {
-            if (WorkerRequest.TryParse(args, out var request))
+            if (RunInternal(args) is { } exitCode)
             {
-                return Worker.Run(request);
+                return exitCode;
             }
 
-            if (args is [WorkerRequest.Verb, ..])
+            if (!terminal)
             {
-                AuditLog.Warning(AuditEvent.RequestDenied, $"Ignored a worker request with unexpected arguments: {string.Join(' ', args)}");
-
-                // As SYSTEM there's no visible desktop; a dialog would only hang the task.
-                if (!Account.IsCurrentProcessSystem)
+                if (args is [])
                 {
-                    Dialogs.Error("UserHop was started with unexpected arguments", "The request was ignored.");
-                }
-
-                return 2;
-            }
-
-            if (args is [])
-            {
-                SetupWindow.Run();
-                return 0;
-            }
-
-            // The setup window runs these elevated; Settings > Apps runs uninstall without admin rights.
-            if (args is ["install", .. var installOptions] && installOptions is [] or ["--add-to-path"])
-            {
-                Installer.Install(addToPath: installOptions is [_], TextWriter.Null);
-                return 0;
-            }
-
-            if (args is ["uninstall"])
-            {
-                if (Account.IsCurrentProcessElevated)
-                {
-                    Installer.Uninstall(TextWriter.Null);
-                }
-                else
-                {
-                    SetupWindow.RunUninstall();
-                }
-
-                return 0;
-            }
-
-            if (args is [SessionHelper.Verb])
-            {
-                return SessionHelper.Run();
-            }
-
-            if (args is [HopTask.RegisterVerb, var sid, var kind])
-            {
-                return TaskRegistration.Run(sid, kind) ? 0 : Elevation.CancelledExitCode;
-            }
-
-            if (args is [OneTimeHop.Verb, var onceTarget])
-            {
-                return OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(onceTarget), password: null, new StageTimer()));
-            }
-
-            // For your own shortcuts and scripts: like 'userhop to', without a console window.
-            if (args is ["to", var toTarget])
-            {
-                var target = Account.Resolve(toTarget);
-                if (Hops.IsSetUp(target))
-                {
-                    _ = Launcher.Request(WorkerOperation.Hop, target.Sid);
+                    SetupWindow.Run();
                     return 0;
                 }
 
-                return OneTimeHop.ToExitCode(Account.IsCurrentProcessElevated
-                    ? OneTimeHop.Run(target, password: null, new StageTimer())
-                    : OneTimeHop.RunElevated(target));
+                // From Settings > Apps, which runs it without admin rights: the window confirms and elevates.
+                if (args is ["uninstall"] && !Account.IsCurrentProcessElevated)
+                {
+                    SetupWindow.RunUninstall();
+                    return 0;
+                }
             }
 
-            if (args is ["hop", var hopTarget])
+            var command = CliCommand.Parse(args);
+            if (terminal)
             {
-                _ = Launcher.Request(WorkerOperation.Hop, Account.Resolve(hopTarget).Sid);
-                return 0;
+                return Commands.Run(command, Console.Out);
             }
 
-            Dialogs.Error(
-                "UserHop was started with unexpected arguments",
-                "Run UserHop.exe without arguments to open it, or with 'to <user>' to switch. For other commands, run 'userhop help' in a terminal.");
-            return 2;
+            // From a shortcut or script: status and help show their text in a dialog, the rest only errors.
+            if (command.Verb is CliVerb.Status or CliVerb.Help)
+            {
+                using var text = new StringWriter();
+                var result = Commands.Run(command, text);
+                Dialogs.Information(command.Verb == CliVerb.Status ? "UserHop status" : $"UserHop {AppVersion.Text}", text.ToString());
+                return result;
+            }
+
+            return Commands.Run(command, TextWriter.Null);
         }
         catch (UserHopException e)
         {
-            Dialogs.Error(ErrorTitle(args), e.Message);
+            Report(terminal && !IsInternal(args), ErrorTitle(args), e.Message);
             return 1;
         }
-#pragma warning disable CA1031 // Last-resort handler: a windowless app must show the error somewhere.
+#pragma warning disable CA1031 // Last-resort handler: a message instead of the runtime's crash dump.
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            Dialogs.Error("UserHop failed unexpectedly", e.ToString());
+            var toTerminal = terminal && !IsInternal(args);
+            Report(toTerminal, "UserHop failed unexpectedly", toTerminal ? $"UserHop failed unexpectedly. {e.GetType().Name}: {e.Message}" : e.ToString());
             return 1;
+        }
+    }
+
+    // What UserHop starts itself: its task's worker, the worker's helper, and the elevated steps behind
+    // the administrator prompt. They report errors in dialogs, since no terminal shows them.
+    private static int? RunInternal(string[] args)
+    {
+        if (WorkerRequest.TryParse(args, out var request))
+        {
+            return Worker.Run(request);
+        }
+
+        if (args is [WorkerRequest.Verb, ..])
+        {
+            AuditLog.Warning(AuditEvent.RequestDenied, $"Ignored a worker request with unexpected arguments: {string.Join(' ', args)}");
+
+            // As SYSTEM there's no visible desktop; a dialog would only hang the task.
+            if (!Account.IsCurrentProcessSystem)
+            {
+                Dialogs.Error("UserHop was started with unexpected arguments", "The request was ignored.");
+            }
+
+            return 2;
+        }
+
+        return args switch
+        {
+            [SessionHelper.Verb] => SessionHelper.Run(),
+            [HopTask.RegisterVerb, var sid, var kind] => TaskRegistration.Run(sid, kind) ? 0 : Elevation.CancelledExitCode,
+            [OneTimeHop.Verb, var target] => OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(target), password: null, new StageTimer())),
+
+            // Hop shortcuts and the jump list.
+            ["hop", var target] => RequestHop(Account.Resolve(target)),
+            _ => null,
+        };
+    }
+
+    private static int RequestHop(Account target)
+    {
+        _ = Launcher.Request(WorkerOperation.Hop, target.Sid);
+        return 0;
+    }
+
+    private static bool IsInternal(string[] args) =>
+        args is [WorkerRequest.Verb or SessionHelper.Verb or HopTask.RegisterVerb or OneTimeHop.Verb or "hop", ..];
+
+    private static void Report(bool toTerminal, string title, string message)
+    {
+        if (toTerminal)
+        {
+            Console.Error.WriteLine(message);
+        }
+        else
+        {
+            Dialogs.Error(title, message);
         }
     }
 
@@ -113,6 +122,9 @@ internal static class Program
         ["install", ..] => "UserHop couldn't be installed",
         ["uninstall"] => "UserHop couldn't be uninstalled",
         [HopTask.RegisterVerb, ..] => "UserHop couldn't set up your hops",
-        _ => "UserHop couldn't switch users",
+        ["add" or "password", ..] => "UserHop couldn't save the password",
+        ["remove", ..] => "UserHop couldn't delete the saved password",
+        ["to" or "hop" or OneTimeHop.Verb, ..] => "UserHop couldn't switch users",
+        _ => "UserHop couldn't do that",
     };
 }

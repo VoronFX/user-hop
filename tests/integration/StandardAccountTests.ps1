@@ -22,10 +22,7 @@ param(
 . (Join-Path $PSScriptRoot 'TestKit.ps1')
 $script:TestFilter = $Only
 
-$script:Cli = (Resolve-Path (Join-Path $Release 'userhop.com')).Path
-$script:InstallDirectory = Join-Path $env:ProgramFiles 'UserHop'
-$script:InstalledApp = Join-Path $script:InstallDirectory 'UserHop.exe'
-$installedCli = Join-Path $script:InstallDirectory 'userhop.com'
+Set-ReleasePaths $Release
 
 Write-Environment
 if (-not (Test-Administrator)) { throw 'Run the standard account tests as administrator.' }
@@ -137,9 +134,9 @@ try {
     Invoke-StandardTest 'the standard account adds a hop; the password prompt appears on its own screen' -Setup {
         $since = Get-Date
         Show-Standard
-        $added = Invoke-AsStandard "& $(ConvertTo-Literal $installedCli) add $(ConvertTo-Literal $myName)"
+        $added = Invoke-AsStandard "& $(ConvertTo-Literal $script:InstalledProgram) add $(ConvertTo-Literal $myName)"
         $filled = Invoke-AsSystemIn $standardSession (Get-FillCode -ThenSaved)
-        $status = Invoke-AsStandard "& $(ConvertTo-Literal $installedCli) status"
+        $status = Invoke-AsStandard "& $(ConvertTo-Literal $script:InstalledProgram) status"
         Restore-Console
         Assert-ExitCode $added 0
         Assert-Output $added "Created 'Switch to $([regex]::Escape($myName))'"

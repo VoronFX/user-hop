@@ -19,9 +19,9 @@ internal static class OneTimeHop
 {
     public const string Verb = "once";
 
-    // Without admin rights: UserHop.exe next to this program runs elevated and asks for
-    // the password itself, so the password never crosses the elevation boundary.
-    public static OneTimeResult RunElevated(Account target)
+    // Without admin rights: the program runs again elevated and asks for the password itself, so the
+    // password never crosses the elevation boundary.
+    public static OneTimeResult RunElevated(Account target, string programPath)
     {
         // Checked again elevated; here it spares the administrator prompt for a request that would fail.
         var caller = Account.Current;
@@ -31,13 +31,7 @@ internal static class OneTimeHop
             throw new UserHopException(Authorization.Describe(denial, caller));
         }
 
-        var worker = Path.Combine(AppContext.BaseDirectory, HopConfig.WorkerFileName);
-        if (!File.Exists(worker))
-        {
-            throw new UserHopException($"{HopConfig.WorkerFileName} is missing from {AppContext.BaseDirectory}; it does the switch.");
-        }
-
-        return Elevation.Run(worker, $"{Verb} {target.Sid.Value}") switch
+        return Elevation.Run(programPath, $"{Verb} {target.Sid.Value}") switch
         {
             null => OneTimeResult.Cancelled,
             0 => OneTimeResult.Switched,

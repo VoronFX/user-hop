@@ -6,15 +6,23 @@ namespace UserHop;
 internal sealed record HopConfig(string InstallDirectory)
 {
     public const string KeyPath = @"SOFTWARE\UserHop";
-    public const string WorkerFileName = "UserHop.exe";
-    public const string CliFileName = "userhop.com";
+    public const string ProgramFileName = "UserHop.exe";
+    public const string WindowedCopyFileName = "UserHopW.exe";
 
     public static string DefaultInstallDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "UserHop");
 
-    public string WorkerPath => Path.Combine(InstallDirectory, WorkerFileName);
+    // Windows 11 24H2 started honoring a console program's request for no console window. Before it,
+    // UserHop.exe started from a shortcut or task would open one, so install adds a windowed copy for those.
+    public static bool WindowsNeedsWindowedCopy => Environment.OSVersion.Version.Build < 26100;
 
-    public string CliPath => Path.Combine(InstallDirectory, CliFileName);
+    // What terminals run.
+    public string ProgramPath => Path.Combine(InstallDirectory, ProgramFileName);
+
+    public string WindowedCopyPath => Path.Combine(InstallDirectory, WindowedCopyFileName);
+
+    // What shortcuts, the jump list and the tasks run: the windowed copy where install added one.
+    public string WorkerPath => File.Exists(WindowedCopyPath) ? WindowedCopyPath : ProgramPath;
 
     public static HopConfig? Load()
     {

@@ -179,11 +179,11 @@ internal static class StatusReport
 
     private static void CheckInstallFolder(HopConfig config, List<string> problems)
     {
-        foreach (var file in new[] { HopConfig.WorkerFileName, HopConfig.CliFileName })
+        foreach (var path in HopConfig.WindowsNeedsWindowedCopy ? [config.ProgramPath, config.WindowedCopyPath] : new[] { config.ProgramPath })
         {
-            if (!File.Exists(Path.Combine(config.InstallDirectory, file)))
+            if (!File.Exists(path))
             {
-                problems.Add($"{file} is missing from {config.InstallDirectory}. Run 'userhop install' again.");
+                problems.Add($"{Path.GetFileName(path)} is missing from {config.InstallDirectory}. Run 'userhop install' again.");
             }
         }
 

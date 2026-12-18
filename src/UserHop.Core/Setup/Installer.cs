@@ -4,12 +4,15 @@ namespace UserHop;
 
 internal static class Installer
 {
-    private static readonly string[] s_files = [HopConfig.WorkerFileName, HopConfig.CliFileName];
+    // Set by the integration tests to install the windowed copy on Windows that doesn't need it.
+    private const string TestWindowedCopyVariable = "USERHOP_TEST_WINDOWED_COPY";
+
+    private static readonly string[] s_files = [HopConfig.ProgramFileName, HopConfig.WindowedCopyFileName];
 
     public static InstallKind Classify() =>
         AppVersion.Classify(AppVersion.Current, HopConfig.Load() is null ? null : UninstallEntry.ReadInstalledVersion());
 
-    public static void Install(bool addToPath, TextWriter output)
+    public static void Install(bool addToPath, InstallSource source, TextWriter output)
     {
         RequireElevation();
         if (Classify() == InstallKind.Downgrade)
@@ -19,7 +22,7 @@ internal static class Installer
         }
 
         var installDirectory = HopConfig.DefaultInstallDirectory;
-        CopyFiles(installDirectory);
+        CopyFiles(installDirectory, source);
         output.WriteLine($"Installed UserHop {AppVersion.Text} to {installDirectory}.");
         if (addToPath && PathVariable.AddToMachine(installDirectory))
         {
@@ -83,35 +86,44 @@ internal static class Installer
         }
     }
 
-    private static void CopyFiles(string installDirectory)
+    // An installation that has the windowed copy keeps it, even after Windows is updated: shortcuts and
+    // tasks run it.
+    private static void CopyFiles(string installDirectory, InstallSource source)
     {
-        var sourceDirectory = AppContext.BaseDirectory;
-        if (SamePath(sourceDirectory, installDirectory))
+        if (SamePath(Path.GetDirectoryName(source.ProgramPath)!, installDirectory))
         {
             return;
         }
 
-        var sources = s_files.Select(file => Path.Combine(sourceDirectory, file)).ToList();
-        var missing = sources.Where(source => !File.Exists(source)).Select(Path.GetFileName).ToList();
-        if (missing.Count > 0)
+        var config = new HopConfig(installDirectory);
+        var withWindowedCopy = HopConfig.WindowsNeedsWindowedCopy
+            || File.Exists(config.WindowedCopyPath)
+            || Environment.GetEnvironmentVariable(TestWindowedCopyVariable) == "1";
+        if (withWindowedCopy && source.OpenWindowedCopy is null)
         {
-            throw new UserHopException($"{string.Join(" and ", missing)} must be next to this program. Run install from the extracted release folder.");
+            throw new UserHopException("This copy of UserHop lacks the windowed copy that this Windows needs. Download UserHop from its Releases page.");
         }
 
         _ = Directory.CreateDirectory(installDirectory);
-        foreach (var source in sources)
+        Replace(config.ProgramPath, destination => File.Copy(source.ProgramPath, destination));
+        if (withWindowedCopy)
         {
-            Replace(source, Path.Combine(installDirectory, Path.GetFileName(source)));
+            Replace(config.WindowedCopyPath, destination =>
+            {
+                using var input = source.OpenWindowedCopy!();
+                using var output = File.Create(destination);
+                input.CopyTo(output);
+            });
         }
     }
 
     // A running exe can't be overwritten or deleted, but it can be renamed: the old file moves aside
     // and is deleted now, or at the next restart if some account still runs it.
-    private static void Replace(string source, string destination)
+    private static void Replace(string destination, Action<string> write)
     {
         if (!File.Exists(destination))
         {
-            File.Copy(source, destination);
+            write(destination);
             return;
         }
 
@@ -119,7 +131,7 @@ internal static class Installer
         File.Move(destination, aside);
         try
         {
-            File.Copy(source, destination);
+            write(destination);
         }
         catch
         {

@@ -11,6 +11,12 @@ try {
     Remove-Item $settingsFile
     $arguments = @{}
     foreach ($setting in $settings.PSObject.Properties) {
+        # Installs UserHopW.exe as Windows before 11 24H2 would, so its layout is tested here too.
+        if ($setting.Name -eq 'WindowedCopy') {
+            $env:USERHOP_TEST_WINDOWED_COPY = '1'
+            continue
+        }
+
         $arguments[$setting.Name] = if ($setting.Name -like '*Password') { ConvertTo-SecureString $setting.Value -AsPlainText -Force } else { $setting.Value }
     }
 

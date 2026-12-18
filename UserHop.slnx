@@ -2,7 +2,6 @@
   <Folder Name="/src/">
     <Project Path="src/UserHop.Core/UserHop.Core.csproj" />
     <Project Path="src/UserHop/UserHop.csproj" />
-    <Project Path="src/UserHop.Cli/UserHop.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/UserHop.Tests/UserHop.Tests.csproj" />

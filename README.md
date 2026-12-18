@@ -8,7 +8,7 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
 - **Any account that knows a password can hop.** Knowing the other account's password is the permission. Standard (non-admin) accounts can hop too, after an admin approves it once.
 - **Over Remote Desktop:** a hop moves the other account's session, unlocked, into your Remote Desktop window.
 - **Signed-out accounts:** a hop shows the sign-in screen.
-- **Small and native:** two NativeAOT executables of about 3 MB each. Nothing to install beyond them: no .NET runtime, no service.
+- **One file:** a single NativeAOT `UserHop.exe` of about 5 MB that works installed or straight from Downloads. No .NET runtime, no service.
 - **Hooks:** run your own command before or after a hop, for example to pause music.
 
 ## Requirements
@@ -19,12 +19,14 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
 
 ## Install
 
-1. Download the zip for your PC (`win-x64`, or `win-arm64`) from [Releases](https://github.com/VoronFX/user-hop/releases) and unzip it.
-2. Open `UserHop.exe` and choose **Install**. Check "Let terminals run 'userhop'" to use the `userhop` command in any terminal.
+1. Download `UserHop-<version>-win-x64.exe` (or `win-arm64`) from [Releases](https://github.com/VoronFX/user-hop/releases).
+2. Open it and choose **Install**. Check "Let terminals run 'userhop'" to use the `userhop` command in any terminal.
 
-UserHop isn't code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To check that a zip was built by this repo's release workflow, run `gh attestation verify <zip> --repo VoronFX/user-hop`.
+UserHop isn't code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To check that a file was built by this repo's release workflow, run `gh attestation verify <file> --repo VoronFX/user-hop`.
 
-Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer `UserHop.exe` and choose **Update**; your hops, shortcuts and saved passwords are kept.
+Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer UserHop and choose **Update**; your hops, shortcuts and saved passwords are kept.
+
+On Windows 10, and Windows 11 before 24H2, install also adds `UserHopW.exe`, the same program built as a windowed app, which shortcuts and hotkeys run: those Windows versions would open a console window for `UserHop.exe`. Opening the downloaded file there shows a console window for a moment.
 
 From an administrator terminal, `userhop install --add-to-path` does the same.
 
@@ -42,7 +44,7 @@ To switch both ways, set up a hop from each account.
 
 ## Switch once without setting up
 
-`userhop to <user>` switches like `tscon`, without installing or saving anything. It needs administrator rights and asks for the password. In an administrator terminal, `--password -` reads it from piped input or asks without echoing it.
+`userhop to <user>` switches like `tscon`, without installing or saving anything. It needs administrator rights and asks for the password. In an administrator terminal, `--password -` reads it from piped input or asks without echoing it. Without installing, run the downloaded file by its name in a terminal, or rename it to `userhop.exe`.
 
 ## Commands
 
@@ -61,7 +63,9 @@ userhop hook <prehop | posthop> <command | none> [--to <user>]
                                     Set or remove a command run before or after switching.
 ```
 
-Run `add`, `remove` and `hotkey` in a terminal without administrator rights: run as administrator, UserHop doesn't change files in your own folders, because other programs could redirect them. Accounts that always run as administrator, with UAC off, aren't affected. `userhop help` explains each option. `UserHop.exe to <user>` switches without a console window, for your own shortcuts and scripts.
+Run `add`, `remove` and `hotkey` in a terminal without administrator rights: run as administrator, UserHop doesn't change files in your own folders, because other programs could redirect them. Accounts that always run as administrator, with UAC off, aren't affected. `userhop help` explains each option.
+
+For your own shortcuts and scripts, `UserHop.exe to <user>` switches without a console window; errors show in a dialog. On Windows before 11 24H2, use the installed `UserHopW.exe` instead, which opens no console window there.
 
 ## How it works
 
@@ -95,7 +99,7 @@ dotnet test
 
 The integration tests in `tests/integration` install and uninstall the published build, so they need an administrator and a PC without UserHop. `tests/vm/Invoke-VmTests.ps1` runs them all inside a Hyper-V VM instead, so nothing switches on your screen; [docs/manual-tests.md](docs/manual-tests.md) describes both.
 
-`UserHop.exe` is the windowless app that shortcuts and tasks run; `userhop.com` is the console app. The `.com` name makes `userhop` in a terminal run the console app.
+`build/publish.ps1` builds UserHop twice: as a windowed app, `UserHopW.exe`, which it compresses and embeds, then as `UserHop.exe`, a console program whose manifest asks Windows (11 24H2 and later) for no console unless a terminal started it.
 
 [docs/development-plan.md](docs/development-plan.md) covers the design and decisions.
 

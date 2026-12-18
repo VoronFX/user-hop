@@ -21,9 +21,7 @@ param(
 $script:TestFilter = $Only
 $script:BrokerPromptsAllowed = (Test-VirtualMachine) -or $AllowRealPc
 
-$script:Cli = (Resolve-Path (Join-Path $Release 'userhop.com')).Path
-$script:InstallDirectory = Join-Path $env:ProgramFiles 'UserHop'
-$script:InstalledApp = Join-Path $script:InstallDirectory 'UserHop.exe'
+Set-ReleasePaths $Release
 
 Write-Environment
 if (-not (Test-Administrator)) { throw 'Run the switching tests as administrator.' }
@@ -255,7 +253,7 @@ try {
         Start-OwnTask "hop:$targetSid"
         Start-Sleep -Seconds 3
         $stillTarget = (Get-ConsoleSession) -eq $session
-        $shownThere = @(Get-Process UserHop -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session)
+        $shownThere = @(Get-Process UserHop, UserHopW -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session)
         Restore-Console
         Assert-True $stillTarget "$Target to stay on screen"
         Assert-True ($shownThere.Count -eq 0) "no UserHop process in $Target's session"

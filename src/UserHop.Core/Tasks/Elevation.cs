@@ -4,8 +4,7 @@ using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
 
-// Runs UserHop.exe through the administrator prompt and waits for it. Always UserHop.exe: it needs no
-// console, and ShellExecute has no "run as administrator" for .com files.
+// Runs UserHop through the administrator prompt and waits for it.
 internal static class Elevation
 {
     // The elevated run exits with this when the user cancelled there, for example by answering No.

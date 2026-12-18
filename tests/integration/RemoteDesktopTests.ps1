@@ -22,9 +22,7 @@ param(
 $script:TestFilter = $Only
 $script:BrokerPromptsAllowed = (Test-VirtualMachine) -or $AllowRealPc
 
-$script:Cli = (Resolve-Path (Join-Path $Release 'userhop.com')).Path
-$script:InstallDirectory = Join-Path $env:ProgramFiles 'UserHop'
-$script:InstalledApp = Join-Path $script:InstallDirectory 'UserHop.exe'
+Set-ReleasePaths $Release
 
 Write-Environment
 if (-not (Test-Administrator)) { throw 'Run the Remote Desktop tests as administrator.' }

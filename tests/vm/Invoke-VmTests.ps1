@@ -17,6 +17,8 @@ param(
     [string]$Release = (Join-Path $PSScriptRoot '..\..\artifacts\win-x64\UserHop'),
     # The VM's name for Remote Desktop; by default its computer name on Hyper-V's Default Switch.
     [string]$RemoteName,
+    # Installs UserHopW.exe, as on Windows before 11 24H2, to test that layout.
+    [switch]$WindowedCopy,
     [switch]$KeepRunning)
 
 $ErrorActionPreference = 'Stop'
@@ -141,6 +143,7 @@ function Get-SuiteSettings([string]$Suite) {
         }
     }
     if ($Only) { $settings.Only = $Only }
+    if ($WindowedCopy) { $settings.WindowedCopy = $true }
     $settings
 }
 

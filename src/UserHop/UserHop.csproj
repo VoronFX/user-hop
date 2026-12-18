@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
+    <!-- A console program whose manifest asks Windows for no console unless a terminal started it. -->
+    <OutputType>Exe</OutputType>
+    <AssemblyTitle>UserHop</AssemblyTitle>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>UserHop.ico</ApplicationIcon>
     <PublishAot>true</PublishAot>
@@ -18,6 +20,18 @@
     <DirectPInvoke Include="advapi32!RevertToSelf" />
     <NativeLibrary Include="wtsapi32.lib" />
     <NativeLibrary Include="advapi32.lib" />
+  </ItemGroup>
+
+  <!-- UserHopW.exe: the same program as a windowed app, for Windows before 11 24H2, which ignores the
+       manifest's request. build/publish.ps1 builds it first and embeds it in UserHop.exe. -->
+  <PropertyGroup Condition="'$(WindowedCopy)' == 'true'">
+    <OutputType>WinExe</OutputType>
+    <DefineConstants>$(DefineConstants);WINDOWED_COPY</DefineConstants>
+    <IntermediateOutputPath>obj\$(Configuration)\windowed\</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(EmbeddedWindowedCopy)' != ''">
+    <EmbeddedResource Include="$(EmbeddedWindowedCopy)" LogicalName="UserHopW.exe.deflate" />
   </ItemGroup>
 
   <ItemGroup>

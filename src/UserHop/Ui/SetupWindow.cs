@@ -269,5 +269,5 @@ internal static class SetupWindow
     }
 
     // False if the prompt was cancelled or the elevated run failed; that run shows its own error.
-    private static bool RunElevated(string arguments) => Elevation.Run(Environment.ProcessPath!, arguments) == 0;
+    private static bool RunElevated(string arguments) => Elevation.Run(AppFiles.WindowlessPath, arguments) == 0;
 }
