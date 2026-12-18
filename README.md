@@ -76,6 +76,7 @@ A hop starts your task, which connects the other account's session to your scree
 
 - A program running as you can start a hop or a password prompt, but it can't read saved passwords.
 - The installed files are in Program Files, where only administrators can write. The native build doesn't load code from .NET environment variables, which any program running as you could set.
+- Over Remote Desktop, a hop can bring in an account that isn't allowed to connect remotely: Windows doesn't check Remote Desktop Users when a session moves. The hop still needs that account's password.
 - Hops are logged in the Application event log under the "UserHop" source.
 
 ## Uninstall
@@ -92,7 +93,7 @@ dotnet test
 .\build\publish.ps1 -Runtime win-arm64   # needs the ARM64 C++ build tools
 ```
 
-The integration tests in `tests/integration` install and uninstall the published build, so they need an administrator and a PC without UserHop; [docs/manual-tests.md](docs/manual-tests.md) describes them.
+The integration tests in `tests/integration` install and uninstall the published build, so they need an administrator and a PC without UserHop. `tests/vm/Invoke-VmTests.ps1` runs them all inside a Hyper-V VM instead, so nothing switches on your screen; [docs/manual-tests.md](docs/manual-tests.md) describes both.
 
 `UserHop.exe` is the windowless app that shortcuts and tasks run; `userhop.com` is the console app. The `.com` name makes `userhop` in a terminal run the console app.
 

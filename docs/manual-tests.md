@@ -2,13 +2,16 @@
 
 Run this list before a release, on a machine with two admin accounts, A and B, and a standard account C, all signed in. Check the Application event log (source `UserHop`) after each step.
 
-Most of it is automated in `tests/integration`, against the published exes in `artifacts\win-x64\UserHop`:
+Most of it is automated, against the published exes in `artifacts\win-x64\UserHop`:
 
-- `AdminTests.ps1`, run by CI and from any administrator terminal on a PC without UserHop: 1–3, 4 and 14 without the switch, 5 (its targets are standard accounts), 6 without signing in as C (the confirmation answered both ways, and `--run-as me` refused), 15, 16 and 17 from the command line, setting the hotkey in 24, the jump list's contents in 26, 28, 32 with the file kept in use by a UserHop process, the Settings entry's values in 33, and 38–40. Run from the account on screen, it also opens UserHop's windows; CI skips those tests.
-- `SwitchingTests.ps1 -Target <B>`, run as administrator as A with B signed in: 4, 8, 10, 11 and 12 (with a SYSTEM task for A instead of C's), 14, 18–21, pressing the hotkey in 24, 25, 29 for an admin, the one-click switch and removing a hop in 30, the piped password in 35, 36 and 37. It asks for B's password once and fills UserHop's prompts with it; the screen switches back and forth for about five minutes.
-- `-Only <pattern>` runs the tests whose names match, plus the setup tests they build on. After an interrupted run, run either suite with `-Cleanup`.
+- `tests/integration/AdminTests.ps1`, run by CI and from any administrator terminal on a PC without UserHop: 1–3, 4 and 14 without the switch, 5 (its targets are standard accounts), 6 without signing in as C (the confirmation answered both ways, and `--run-as me` refused), 15, 16 and 17 from the command line, setting the hotkey in 24, the jump list's contents in 26, 28, 32 with the file kept in use by a UserHop process, the Settings entry's values in 33, and 38–40. Run from the account on screen, it also opens UserHop's windows; CI skips those tests.
+- `SwitchingTests.ps1 -Target <B>`, run as administrator as A with B signed in: 4, 8, 10, 11 and 12 (with a SYSTEM task for A instead of C's), 14, 18–21, pressing the hotkey in 24, 25, 29 for an admin, the one-click switch and removing a hop in 30, the piped password in 35, 36 and 37. Hops from both task kinds are checked to show B's desktop, not its lock screen. It asks for B's password once and fills UserHop's prompts with it; the screen switches back and forth for about five minutes.
+- `StandardAccountTests.ps1 -Standard <C>`, run as administrator as A with C signed in: 6 after the UAC prompt (the confirmation, C's password prompt on C's own screen, and `status` as C), 9, and 11 with C hopping to A.
+- `RemoteDesktopTests.ps1 -Target <B> -Outsider <D>`, run as administrator in a Remote Desktop session of A, with B and D signed in at the PC: 22 from both task kinds, and 23.
+- `tests/vm/Invoke-VmTests.ps1` runs all four inside a Hyper-V VM, so nothing switches on your own screen. It restores a checkpoint with A on screen and B and C signed in, C outside Remote Desktop Users and serving as D; copies in the release and the tests; and connects to the VM over Remote Desktop for the last suite.
+- `-Only <pattern>` runs the tests whose names match, plus the setup tests they build on. After an interrupted run, run a suite with `-Cleanup`.
 
-Still manual: 6, 9 and 11 from a real standard account, 7, 13, 22–23, a hotkey set in the shortcut's Properties (24), pinning (26), 27, the shield for a standard account (29), the rest of 30, 31, the Settings window in 33, and 34.
+Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Properties (24), pinning (26), 27, the shield for a standard account (29), the rest of 30, 31, the Settings window in 33, 34, and a standard account hopping over Remote Desktop.
 
 ## Install
 
@@ -48,8 +51,8 @@ Still manual: 6, 9 and 11 from a real standard account, 7, 13, 22–23, a hotkey
 19. Run A's task with an argument in the wrong format, through the Task Scheduler API: an "unexpected arguments" dialog appears and nothing else happens. Run C's SYSTEM task the same way: no dialog (session 0 has none), and event 1005 records it.
 20. Disconnect C's session (switch to A), then as A run C's task from an elevated terminal: `schtasks /run /tn "\UserHop\<C's SID>"`. No dialog appears on A's screen; events 1005 and 1002 record the refusal.
 21. As A, with the password prompt of a hop open, click the same shortcut again: no second prompt opens (the task ignores a start while it runs). With "Password saved" or an error dialog open instead, the shortcut switches, and `schtasks /query /tn "\UserHop\<A's SID>"` shows Ready.
-22. From a Remote Desktop session of A, a hop to B moves B's session into the Remote Desktop window, and the PC's screen stays locked. With B signed out, it says to connect as B with Remote Desktop.
-23. Remote Desktop rights: with an account D outside Remote Desktop Users, signed in at the PC, note whether a hop to D over Remote Desktop is refused by Windows. Do it from A (task as A) and from C (SYSTEM task): as SYSTEM, Windows may skip that check.
+22. From a Remote Desktop session of A, a hop to B moves B's session into the Remote Desktop window, showing B's desktop rather than its lock screen, from either task kind; the PC's screen stays locked. With B signed out, it says to connect as B with Remote Desktop.
+23. Remote Desktop rights: with an account D outside Remote Desktop Users, signed in at the PC, a hop to D from a Remote Desktop session of A brings D into the connection, from either task kind: Windows doesn't check that group when a session moves.
 
 ## Hotkeys, hooks and the jump list
 
