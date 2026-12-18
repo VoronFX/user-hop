@@ -119,7 +119,12 @@ function Restore-AdminConsole {
     Wait-GuestSession $adminName -TimeoutSeconds 60
 }
 
-function Find-Credential([string]$Name) { @($Admin, $SecondAdmin, $Standard) | Where-Object { (Get-ShortName $_) -eq $Name } | Select-Object -First 1 }
+function Find-Credential([string]$Name) {
+    $credential = @($Admin, $SecondAdmin, $Standard) | Where-Object { (Get-ShortName $_) -eq $Name } | Select-Object -First 1
+    if (-not $credential) { throw "No credential for '$Name'." }
+    $credential
+}
+
 # --- Suites ---------------------------------------------------------------------------------------
 
 function Get-SuiteSettings([string]$Suite) {

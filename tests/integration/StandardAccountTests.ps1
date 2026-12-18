@@ -7,8 +7,8 @@
 # suite runs only in a VM unless given -AllowRealPc. Removing the test hop also deletes the standard
 # account's older "Switch to <this account>" shortcut. -ConnectFolder is where Invoke-VmTests.ps1 takes
 # requests to connect over Remote Desktop; without it the Remote Desktop test is skipped. For that test
-# the standard account joins Remote Desktop Users, which an interrupted run can leave behind.
-# -Cleanup only removes what an interrupted run left behind.
+# the standard account joins Remote Desktop Users if it isn't a member.
+# -Cleanup only removes what an interrupted run left behind, including that membership.
 param(
     [string]$Standard,
     # This account's password, which the standard account's hop needs; asked for if not given.
@@ -181,8 +181,7 @@ try {
         if (-not $ConnectFolder) { Skip-Test 'needs a Remote Desktop connection as the standard account, which Invoke-VmTests.ps1 makes' }
         Wait-TaskIdle $standardSid
         $since = Get-Date
-        Add-LocalGroupMember -SID 'S-1-5-32-555' -Member $Standard
-        $script:InRemoteDesktopUsers = $true
+        Add-TestRemoteDesktopUser $standardSid
         try {
             # Nobody may be active when the connection comes, or Windows asks to take over that session.
             & "$env:SystemRoot\System32\tsdiscon.exe"
@@ -197,8 +196,7 @@ try {
             do { $desktop = [UserHopTestNative]::InputDesktopName() } while ($moved -and $desktop -ne 'Default' -and (Get-Date) -lt $deadline)
         }
         finally {
-            Remove-LocalGroupMember -SID 'S-1-5-32-555' -Member $Standard
-            $script:InRemoteDesktopUsers = $false
+            Remove-TestRemoteDesktopUser
             Request-Connection $ConnectFolder ''
             Restore-Console
         }
@@ -216,7 +214,7 @@ catch {
 }
 finally {
     Invoke-Cleanup 'switch back to this account' { Restore-Console }
-    Invoke-Cleanup "take $Standard out of Remote Desktop Users" { if ($script:InRemoteDesktopUsers) { Remove-LocalGroupMember -SID 'S-1-5-32-555' -Member $Standard } }
+    Invoke-Cleanup "take $Standard out of Remote Desktop Users" { Remove-TestRemoteDesktopUser }
     Invoke-Cleanup "remove $Standard's test hop" {
         $null = Invoke-AsStandard @"
 Remove-Item 'HKCU:\Software\UserHop\Hops\$me' -ErrorAction SilentlyContinue

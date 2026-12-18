@@ -43,6 +43,7 @@ $script:Station = [UserHopTestNative]::StationName([int]$mySession)
 $targetSid = Get-Sid $Target
 $outsiderSid = Get-Sid $Outsider
 if ($script:Station -notlike 'RDP-Tcp*' -or -not (Test-DesktopSession)) { Stop-Run "Run the tests in a Remote Desktop session; this one is '$($script:Station)'." }
+if (-not (Test-AdministratorAccount $Target)) { Stop-Run "$Target isn't an administrator; the tests read its screen as administrator." }
 foreach ($name in $Target, $Outsider) { if ([UserHopTestNative]::FindSession($name) -lt 0) { Stop-Run "$name isn't signed in on the PC." } }
 if (Get-LocalGroupMember -SID 'S-1-5-32-555' | Where-Object { $_.SID.Value -eq $outsiderSid }) { Stop-Run "$Outsider is in Remote Desktop Users." }
 if (Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.SID.Value -eq $outsiderSid }) { Stop-Run "$Outsider is an administrator, who may connect over Remote Desktop." }

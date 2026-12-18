@@ -637,7 +637,9 @@ function Test-OnDesktop([string]$Account) {
     if (-not (Test-AdministratorAccount $Account)) { return $null }
     $deadline = (Get-Date).AddSeconds(5)
     do {
-        if ((Invoke-AsAdmin $Account ". $(ConvertTo-Literal $script:KitCopy); [UserHopTestNative]::InputDesktopName()").Output -eq 'Default') { return $true }
+        $step = Invoke-AsAdmin $Account ". $(ConvertTo-Literal $script:KitCopy); [UserHopTestNative]::InputDesktopName()"
+        if ($step.ExitCode -ne 0) { throw "Couldn't read $Account's input desktop: $($step.Output)" }
+        if ($step.Output -eq 'Default') { return $true }
     } while ((Get-Date) -lt $deadline)
     $false
 }
@@ -836,6 +838,24 @@ foreach (`$name in @($nameList)) { foreach (`$folder in `$folders) { Remove-Item
 }
 
 $script:InstallMarker = 'HKLM:\SOFTWARE\UserHopTests'
+$script:RemoteDesktopUserMarker = 'HKLM:\SOFTWARE\UserHopTestsRemoteDesktopUser'
+$script:RemoteDesktopUsers = 'S-1-5-32-555'
+
+# Recorded first, so a run killed before taking the account out again leaves Clear-TestLeftovers a note.
+# An account already in the group stays there.
+function Add-TestRemoteDesktopUser([string]$Sid) {
+    if (@(Get-LocalGroupMember -SID $script:RemoteDesktopUsers | Where-Object { $_.SID.Value -eq $Sid })) { return }
+    New-Item -Force $script:RemoteDesktopUserMarker | Out-Null
+    Set-ItemProperty $script:RemoteDesktopUserMarker -Name Sid -Value $Sid
+    Add-LocalGroupMember -SID $script:RemoteDesktopUsers -Member $Sid
+}
+
+function Remove-TestRemoteDesktopUser {
+    if (-not (Test-Path $script:RemoteDesktopUserMarker)) { return }
+    $sid = (Get-ItemProperty $script:RemoteDesktopUserMarker).Sid
+    if ($sid) { Remove-LocalGroupMember -SID $script:RemoteDesktopUsers -Member $sid -ErrorAction SilentlyContinue }
+    Remove-Item $script:RemoteDesktopUserMarker
+}
 
 # Records that the suite installed UserHop, so a later run or -Cleanup knows it may uninstall it.
 function Install-UserHopForTests {
@@ -858,6 +878,7 @@ function Clear-TestLeftovers([switch]$Installation) {
         }
     }
     foreach ($folder in Get-ChildItem $env:TEMP -Filter 'UserHopTests-*' -Directory | Where-Object FullName -ne $script:WorkDirectory) { & "$env:SystemRoot\System32\cmd.exe" /d /c rmdir /s /q "$($folder.FullName)" }
+    Remove-TestRemoteDesktopUser
     if (Test-Path $script:InstallMarker) {
         if (-not $Installation) { throw 'An earlier test run didn''t finish and left UserHop installed. Run the suite with -Cleanup to uninstall it, then run it again.' }
         Write-Host 'Uninstalling what an earlier test run installed.'
