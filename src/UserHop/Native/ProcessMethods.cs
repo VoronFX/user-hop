@@ -75,6 +75,19 @@ internal static unsafe partial class ProcessMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool WTSQueryUserToken(uint sessionId, out nint token);
 
+    // GetTokenInformation for TokenLinkedToken, whose result is a handle.
+    [LibraryImport("advapi32.dll", EntryPoint = "GetTokenInformation", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetLinkedToken(nint token, int informationClass, out nint linkedToken, int length, out int returnLength);
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ImpersonateLoggedOnUser(nint token);
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool RevertToSelf();
+
     [LibraryImport("userenv.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool CreateEnvironmentBlock(out nint environment, nint token, [MarshalAs(UnmanagedType.Bool)] bool inherit);

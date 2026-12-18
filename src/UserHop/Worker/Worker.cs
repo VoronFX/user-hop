@@ -164,7 +164,7 @@ internal static class Worker
                 return;
             }
 
-            var result = Sessions.Connect(sessionId, callerSession, password);
+            var result = Connect(sessionId, callerSession, password, runningAsSystem);
             if (result == ErrorLogonFailure)
             {
                 password.Dispose();
@@ -174,7 +174,7 @@ internal static class Worker
                     return;
                 }
 
-                result = Sessions.Connect(sessionId, callerSession, password);
+                result = Connect(sessionId, callerSession, password, runningAsSystem);
             }
 
             timer.Mark("switch");
@@ -190,6 +190,13 @@ internal static class Worker
             password?.Dispose();
         }
     }
+
+    // Moved by SYSTEM, which Windows doesn't ask for the password, a session in a Remote Desktop
+    // connection stays on its lock screen. Moved by the caller with the password, it shows its desktop.
+    private static int Connect(uint sessionId, uint callerSession, SecretBuffer password, bool runningAsSystem) =>
+        runningAsSystem && callerSession != Sessions.ConsoleSessionId
+            ? CallerImpersonation.Run(callerSession, () => Sessions.Connect(sessionId, callerSession, password))
+            : Sessions.Connect(sessionId, callerSession, password);
 
     private static SecretBuffer? RetryRejected(IWorkerUi ui, Account caller, Account target)
     {
