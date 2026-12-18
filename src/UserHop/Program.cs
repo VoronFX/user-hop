@@ -88,13 +88,16 @@ internal static class Program
         {
             [SessionHelper.Verb] => SessionHelper.Run(),
             [HopTask.RegisterVerb, var sid, var kind] => TaskRegistration.Run(sid, kind) ? 0 : Elevation.CancelledExitCode,
-            [OneTimeHop.Verb, var target] => OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(target), password: null, new StageTimer())),
+            [OneTimeHop.Verb, var target] => OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(target), password: null, save: false, new StageTimer())),
+            [OneTimeHop.Verb, var target, OneTimeHop.SaveOption] => OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(target), password: null, save: true, new StageTimer())),
+            [Commands.SavePasswordVerb, var target] => Commands.SavePasswordElevated(Account.Resolve(target)),
+            [Commands.ForgetPasswordVerb, var target] when SidText.TryParse(target, out var sid) => Commands.ForgetPasswordElevated(sid),
             _ => null,
         };
     }
 
     private static bool IsInternal(string[] args) =>
-        args is [WorkerRequest.Verb or SessionHelper.Verb or HopTask.RegisterVerb or OneTimeHop.Verb, ..];
+        args is [WorkerRequest.Verb or SessionHelper.Verb or HopTask.RegisterVerb or OneTimeHop.Verb or Commands.SavePasswordVerb or Commands.ForgetPasswordVerb, ..];
 
     private static void Report(bool toTerminal, string title, string message)
     {
@@ -113,8 +116,8 @@ internal static class Program
         ["install", ..] => "UserHop couldn't be installed",
         ["uninstall"] => "UserHop couldn't be uninstalled",
         [HopTask.RegisterVerb, ..] => "UserHop couldn't set up your hops",
-        ["add" or "password", ..] => "UserHop couldn't save the password",
-        ["remove" or "forget", ..] => "UserHop couldn't delete the saved password",
+        ["add" or "password" or Commands.SavePasswordVerb, ..] => "UserHop couldn't save the password",
+        ["remove" or "forget" or Commands.ForgetPasswordVerb, ..] => "UserHop couldn't delete the saved password",
         ["to" or "hop" or OneTimeHop.Verb, ..] => "UserHop couldn't switch users",
         _ => "UserHop couldn't do that",
     };

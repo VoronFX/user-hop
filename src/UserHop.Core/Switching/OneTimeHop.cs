@@ -13,15 +13,16 @@ internal enum OneTimeResult
     Failed,
 }
 
-// Switches once with a password given now, like tscon: no task, nothing saved, so it works whether or
-// not UserHop is installed. The Windows call needs admin rights.
+// Switches without the caller's task, like tscon, whether or not UserHop is installed: with a password
+// given now, or one the administrator saved. The Windows call needs admin rights.
 internal static class OneTimeHop
 {
     public const string Verb = "once";
+    public const string SaveOption = "save";
 
     // Without admin rights: the program runs again elevated and asks for the password itself, so the
     // password never crosses the elevation boundary.
-    public static OneTimeResult RunElevated(Account target, string programPath)
+    public static OneTimeResult RunElevated(Account target, bool save, string programPath)
     {
         // Checked again elevated; here it spares the administrator prompt for a request that would fail.
         var caller = Account.Current;
@@ -31,7 +32,7 @@ internal static class OneTimeHop
             throw new UserHopException(Authorization.Describe(denial, caller));
         }
 
-        return Elevation.Run(programPath, $"{Verb} {target.Sid.Value}") switch
+        return Elevation.Run(programPath, $"{Verb} {target.Sid.Value}{(save ? $" {SaveOption}" : "")}") switch
         {
             null => OneTimeResult.Cancelled,
             0 => OneTimeResult.Switched,
@@ -46,8 +47,9 @@ internal static class OneTimeHop
         _ => 0,
     };
 
-    // With a null password, asks for it in the standard Windows dialog.
-    public static OneTimeResult Run(Account target, SecretBuffer? password, StageTimer timer)
+    // With a null password, uses the saved one, or asks in the standard Windows dialog. With save, a
+    // password that switched is saved; a saved one Windows rejects is replaced by the one asked for.
+    public static OneTimeResult Run(Account target, SecretBuffer? password, bool save, StageTimer timer)
     {
         if (!Account.IsCurrentProcessElevated)
         {
@@ -67,40 +69,81 @@ internal static class OneTimeHop
             throw new UserHopException(Authorization.Describe(HopDenial.TargetIsCaller, target));
         }
 
+        var approver = Account.Current;
+        var owner = SavedPasswords.IsOwner(approver) ? approver : null;
+        if (save && owner is null)
+        {
+            _ = SavedPasswords.RequireOwner();
+        }
+
+        if (save && !SavedPasswords.CanSave(approver))
+        {
+            throw new UserHopException($"Your hops run as SYSTEM, which keeps its own copy of each password. Use 'userhop password {target.Name}' instead.");
+        }
+
         timer.Mark("checks");
-        var approver = Account.Current.QualifiedName;
         if (targetSession is not { } sessionId)
         {
             Sessions.ShowSignInScreen(currentSession, target);
             AuditLog.Information(
-                AuditEvent.HoppedToSignInScreen, $"{approver} went to the sign-in screen because {target.QualifiedName} isn't signed in.");
+                AuditEvent.HoppedToSignInScreen, $"{approver.QualifiedName} went to the sign-in screen because {target.QualifiedName} isn't signed in.");
             return OneTimeResult.SignInScreen;
         }
 
-        var error = password is null ? PromptAndSwitch(target, sessionId, currentSession) : Sessions.Connect(sessionId, currentSession, password);
+        int? error;
+        var how = "with a password given for it";
+        using (var saved = password is null && owner is not null ? SavedPasswords.Read(owner, target) : null)
+        {
+            if (saved is not null)
+            {
+                how = "with their saved password";
+                error = Sessions.Connect(sessionId, currentSession, saved);
+                if (error == ErrorLogonFailure)
+                {
+                    AuditLog.Warning(AuditEvent.PasswordRejected, $"Windows rejected the saved password of {target.QualifiedName}.");
+                    error = PromptAndSwitch(target, sessionId, currentSession, SavedPasswords.CanSave(owner!) ? owner : null, rejected: true);
+                }
+            }
+            else if (password is null)
+            {
+                error = PromptAndSwitch(target, sessionId, currentSession, save ? owner : null, rejected: false);
+            }
+            else
+            {
+                error = Sessions.Connect(sessionId, currentSession, password);
+                if (error == 0 && save)
+                {
+                    SavedPasswords.Save(owner!, target, password);
+                }
+            }
+        }
+
         timer.Mark("switch");
         switch (error)
         {
             case null:
                 return OneTimeResult.Cancelled;
             case 0:
-                AuditLog.Information(AuditEvent.Hopped, $"{approver} switched to {target.QualifiedName} once, with a password given for it. Timings: {timer}.");
+                AuditLog.Information(AuditEvent.Hopped, $"{approver.QualifiedName} switched to {target.QualifiedName} as administrator, {how}. Timings: {timer}.");
                 return OneTimeResult.Switched;
             default:
                 var reason = new Win32Exception(error.Value).Message;
-                AuditLog.Warning(AuditEvent.HopFailed, $"{approver} couldn't switch to {target.QualifiedName} once: {reason}");
+                AuditLog.Warning(AuditEvent.HopFailed, $"{approver.QualifiedName} couldn't switch to {target.QualifiedName}: {reason}");
                 throw new UserHopException($"Couldn't switch to {target}: {reason}");
         }
     }
 
-    // Returns the last Win32 error, or null if cancelled. Attempts are capped against account lockout.
-    private static int? PromptAndSwitch(Account target, uint sessionId, uint destinationSessionId)
+    // Returns the last Win32 error, or null if cancelled. Saves the password that switched for saveFor.
+    // Attempts are capped against account lockout.
+    private static int? PromptAndSwitch(Account target, uint sessionId, uint destinationSessionId, Account? saveFor, bool rejected)
     {
+        var message = rejected ? $"Windows rejected the saved password of {target}; it may have changed. Enter the current password."
+            : saveFor is not null ? $"Enter the password of {target}. UserHop switches and saves it encrypted for {saveFor}, so switching as administrator won't ask for it."
+            : $"Enter the password of {target}. UserHop switches this once and doesn't save it.";
         var error = 0;
         for (var attempt = 0; attempt < Credentials.MaxAttempts; attempt++)
         {
-            using var password = PasswordPrompt.Show(
-                $"Enter the password of {target}. UserHop switches this once and doesn't save it.", target.QualifiedName, error);
+            using var password = PasswordPrompt.Show(message, target.QualifiedName, error);
             if (password is null)
             {
                 return null;
@@ -108,6 +151,11 @@ internal static class OneTimeHop
 
             // UserHop never switches with an empty password.
             error = password.Length == 0 ? ErrorLogonFailure : Sessions.Connect(sessionId, destinationSessionId, password);
+            if (error == 0 && saveFor is not null)
+            {
+                SavedPasswords.Save(saveFor, target, password);
+            }
+
             if (error != ErrorLogonFailure)
             {
                 return error;

@@ -24,9 +24,7 @@ internal static class Sessions
             for (var i = 0; i < count; i++)
             {
                 var session = Marshal.PtrToStructure<WtsSessionInfo>(sessions + (i * size));
-                if (session.SessionId != 0
-                    && string.Equals(Query(session.SessionId, WtsUserName), account.Name, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(Query(session.SessionId, WtsDomainName), account.Domain, StringComparison.OrdinalIgnoreCase))
+                if (session.SessionId != 0 && IsSignedInTo(session.SessionId, account))
                 {
                     return session.SessionId;
                 }
@@ -39,6 +37,10 @@ internal static class Sessions
             WTSFreeMemory(sessions);
         }
     }
+
+    public static bool IsSignedInTo(uint sessionId, Account account) =>
+        string.Equals(Query(sessionId, WtsUserName), account.Name, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(Query(sessionId, WtsDomainName), account.Domain, StringComparison.OrdinalIgnoreCase);
 
     // Moves the target's session to the destination: the session on screen, or a Remote Desktop
     // connection. Returns the Win32 error code, so callers can react to a rejected password.

@@ -92,6 +92,40 @@ $hopsBefore = Get-HopSids
 $hookFiles = @("$script:WorkDirectory\prehop.txt", "$script:WorkDirectory\posthop.txt")
 $script:SignedOut = $null
 try {
+    # Before installing: an administrator's saved passwords, for switching as administrator.
+    Invoke-SwitchTest 'without installing, add saves the password' -Setup {
+        $started = Start-Cli @('add', $Target)
+        Submit-PasswordPrompt -From Admin -Expect 'saves it encrypted'
+        $result = Complete-Program $started
+        Assert-ExitCode $result 0
+        Assert-Output $result "Saved the password of $([regex]::Escape($Target))"
+        Assert-True (Test-SavedPassword) 'a saved password'
+        Assert-True ($null -eq (Get-ItemProperty 'HKLM:\SOFTWARE\UserHop' -Name InstallDirectory -ErrorAction SilentlyContinue)) 'UserHop still not installed'
+    }
+
+    Invoke-SwitchTest 'without installing, to switches as administrator with the saved password' {
+        Assert-ExitCode (Invoke-Cli @('to', $Target) -TimeoutSeconds 20) 0
+        Assert-Switched -OntoDesktop
+    }
+
+    Invoke-SwitchTest 'without installing, forget deletes the password and leaves nothing of UserHop' {
+        $result = Invoke-Cli @('forget', $Target)
+        Assert-ExitCode $result 0
+        Assert-Output $result "Deleted the saved password of $([regex]::Escape($Target))"
+        Assert-True (-not (Test-Path 'HKLM:\SOFTWARE\UserHop')) 'no UserHop registry key left'
+    }
+
+    Invoke-SwitchTest 'without installing, to --save switches and saves the password' {
+        try {
+            $started = Start-Cli @('hop', $Target, '--save')
+            Submit-PasswordPrompt -From Admin -Expect 'switches and saves'
+            Assert-Switched
+            Assert-ExitCode (Complete-Program $started) 0
+            Assert-True (Test-SavedPassword) 'a saved password'
+        }
+        finally { $null = Invoke-Cli @('forget', $Target) }
+    }
+
     Install-UserHopForTests
     Set-TaskKind 'user'
 

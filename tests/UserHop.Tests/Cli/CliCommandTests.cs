@@ -45,6 +45,13 @@ public sealed class CliCommandTests
         Assert.Equal(timing, CliCommand.Parse(args).Timing);
 
     [Theory]
+    [InlineData(false, "to", "bob")]
+    [InlineData(true, "to", "bob", "--save")]
+    [InlineData(true, "hop", "bob", "--password", "-", "--save")]
+    public void ParsesSave(bool save, params string[] args) =>
+        Assert.Equal(save, CliCommand.Parse(args).Save);
+
+    [Theory]
     [InlineData(false, "install")]
     [InlineData(true, "install", "--add-to-path")]
     public void ParsesInstallOptions(bool addToPath, params string[] args) =>
@@ -118,6 +125,8 @@ public sealed class CliCommandTests
     [InlineData("to", "bob", "--password", "")]
     [InlineData("to", "bob", "--password", "a", "--password", "b")]
     [InlineData("to", "bob", "--timing", "--timing")]
+    [InlineData("to", "bob", "--save", "--save")]
+    [InlineData("add", "bob", "--save")]
     [InlineData("uninstall", "now")]
     [InlineData("register-task", "S-1-5-21-1-2-3-1001")]
     public void RejectsMalformedCommands(params string[] args) =>

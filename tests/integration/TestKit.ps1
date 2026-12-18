@@ -675,7 +675,7 @@ function Test-PromptOwner($Window, [string]$From) {
     if ($owner -and $owner.Name -eq 'CredentialUIBroker.exe' -and [Environment]::OSVersion.Version.Build -ge 22000) {
         if (-not $script:BrokerPromptsAllowed) { return $false }
         $brokers = @(Get-CimInstance Win32_Process -Filter "Name = 'CredentialUIBroker.exe' AND SessionId = $($owner.SessionId)")
-        $requester = Get-CimInstance Win32_Process -Filter "Name = '$(Split-Path -Leaf $script:InstalledApp)'" | Where-Object { Test-Requester $_ $From } | Select-Object -First 1
+        $requester = Get-CimInstance Win32_Process -Filter "Name = '$(Split-Path -Leaf $(if ($From -eq 'Admin') { $script:Cli } else { $script:InstalledApp }))'" | Where-Object { Test-Requester $_ $From } | Select-Object -First 1
         return $owner.ExecutablePath -eq "$env:SystemRoot\System32\CredentialUIBroker.exe" -and $brokers.Count -eq 1 -and
             $requester -and $owner.CreationDate -gt $requester.CreationDate
     }
@@ -684,6 +684,9 @@ function Test-PromptOwner($Window, [string]$From) {
 }
 
 function Test-Requester($Process, [string]$From) {
+    if ($From -eq 'Admin') {
+        return $Process -and $Process.ExecutablePath -eq $script:Cli -and $Process.ParentProcessId -eq $PID -and [UserHopTestNative]::IsProcessElevated($Process.ProcessId)
+    }
 
     if ($From -eq 'Worker') {
         return (Test-CommandLine $Process 'worker\s') -and [UserHopTestNative]::IsProcessElevated($Process.ProcessId)
@@ -694,7 +697,8 @@ function Test-Requester($Process, [string]$From) {
         $worker.SessionId -eq 0 -and (Invoke-CimMethod -InputObject $worker -MethodName GetOwnerSid).Sid -eq 'S-1-5-18'
 }
 
-# From: Worker for a task running as this account, Helper for a SYSTEM task. The helper shows its prompt
+# From: Worker for a task running as this account, Helper for a SYSTEM task, Admin for the release
+# UserHop.exe this suite started elevated, without the task. The helper shows its prompt
 # in about 0.3 seconds, but UI Automation calls into it have taken up to 25 seconds.
 function Wait-PasswordPrompt([string]$From = 'Worker') {
     $prompt = Find-Window $isPrompt -TimeoutSeconds $(if ($From -eq 'Worker') { 15 } else { 60 })
@@ -912,6 +916,26 @@ function Invoke-Cli([string[]]$Arguments, [string]$InputText, [int]$TimeoutSecon
     Invoke-Program $script:Cli $Arguments -TimeoutSeconds $TimeoutSeconds
 }
 
+# The release UserHop.exe with its output read, without waiting for it: for commands that show a
+# password prompt. Complete-Program waits for it and returns what Invoke-Cli does.
+function Start-Cli([string[]]$Arguments) {
+    $info = New-Object Diagnostics.ProcessStartInfo($script:Cli, (Join-Arguments $Arguments))
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::Start($info)
+    [pscustomobject]@{ Process = $process; Arguments = $Arguments; Output = $process.StandardOutput.ReadToEndAsync(); Error = $process.StandardError.ReadToEndAsync() }
+}
+
+function Complete-Program($Started, [int]$TimeoutSeconds = 60) {
+    if (-not $Started.Process.WaitForExit($TimeoutSeconds * 1000)) {
+        $Started.Process.Kill()
+        throw "UserHop.exe $($Started.Arguments -join ' ') didn't finish within $TimeoutSeconds seconds."
+    }
+
+    [pscustomobject]@{ ExitCode = $Started.Process.ExitCode; Output = ($Started.Output.Result + $Started.Error.Result).Trim() }
+}
+
 function Invoke-App([string[]]$Arguments, [string]$Path = $script:InstalledApp, [int]$TimeoutSeconds = 60) {
     Invoke-Program $Path $Arguments -TimeoutSeconds $TimeoutSeconds
 }
@@ -977,7 +1001,9 @@ function Get-HopTask([string]$Sid) {
     try { $service.GetFolder('\UserHop').GetTask($Sid) } catch { $null }
 }
 
+# The UserHop event source exists once install has registered it; before that Get-WinEvent can't filter by it.
 function Get-UserHopEvents([datetime]$Since) {
+    if (-not (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\UserHop')) { return @() }
     @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'UserHop'; StartTime = $Since } -ErrorAction SilentlyContinue)
 }
 

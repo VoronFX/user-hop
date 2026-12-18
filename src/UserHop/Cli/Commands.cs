@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Security.Principal;
 
 namespace UserHop;
 
@@ -6,6 +7,8 @@ namespace UserHop;
 // where errors appear in a dialog and only status and help show their output.
 internal static class Commands
 {
+    public const string SavePasswordVerb = "save-password";
+    public const string ForgetPasswordVerb = "forget-password";
 
     public static int Run(CliCommand command, TextWriter output)
     {
@@ -17,9 +20,18 @@ internal static class Commands
             case CliVerb.Uninstall:
                 Installer.Uninstall(output);
                 return 0;
+            case CliVerb.Add when HopConfig.Load() is null:
+                if (command.OnDesktop || command.TaskKind is not null || command.Hotkey is not null)
+                {
+                    throw new UserHopException("--desktop, --hotkey and --run-as need UserHop installed. Without it, 'userhop add' only saves the password.");
+                }
+
+                return SavePassword(Account.Resolve(command.User!), output);
             case CliVerb.Add:
                 Hops.Add(command.User!, command.OnDesktop, command.TaskKind, command.Hotkey, output);
                 return 0;
+            case CliVerb.Remove when HopConfig.Load() is null:
+                return ForgetPassword(command.User!, output);
             case CliVerb.Remove:
                 Hops.Remove(command.User!, output);
                 return 0;
@@ -33,6 +45,8 @@ internal static class Commands
             case CliVerb.Hotkey:
                 Hops.SetHotkey(command.User!, command.Hotkey, output);
                 return 0;
+            case CliVerb.Password when HopConfig.Load() is null:
+                return SavePassword(Account.Resolve(command.User!), output);
             case CliVerb.Password:
                 _ = Launcher.Request(WorkerOperation.SetPassword, Account.Resolve(command.User!).Sid);
                 output.WriteLine("A password prompt opens on this screen.");
@@ -44,11 +58,85 @@ internal static class Commands
         }
     }
 
-    // Through the caller's task when they have a hop; otherwise, or with --password, once without saving.
+    // Run elevated by SavePassword; shows the outcome itself, like the hop task does when installed.
+    public static int SavePasswordElevated(Account target)
+    {
+        if (!SavedPasswords.PromptAndSave(SavedPasswords.RequireOwner(), target))
+        {
+            return Elevation.CancelledExitCode;
+        }
+
+        Dialogs.Information("Password saved", $"Switching to {target} as administrator won't ask for the password.");
+        return 0;
+    }
+
+    public static int ForgetPasswordElevated(SecurityIdentifier target)
+    {
+        _ = SavedPasswords.Forget(SavedPasswords.RequireOwner(), target, Account.TryFromSid(target)?.QualifiedName ?? target.Value);
+        return 0;
+    }
+
+    private static int SavePassword(Account target, TextWriter output)
+    {
+        if (Account.IsCurrentProcessElevated)
+        {
+            if (!SavedPasswords.PromptAndSave(SavedPasswords.RequireOwner(), target))
+            {
+                output.WriteLine("Cancelled.");
+                return Elevation.CancelledExitCode;
+            }
+        }
+        else
+        {
+            switch (Elevation.Run(AppFiles.WindowlessPath, $"{SavePasswordVerb} {target.Sid.Value}"))
+            {
+                case null:
+                    output.WriteLine("Cancelled.");
+                    return Elevation.CancelledExitCode;
+                case not 0:
+                    output.WriteLine("Couldn't save the password; the reason was shown in a dialog.");
+                    return 1;
+            }
+        }
+
+        output.WriteLine($"Saved the password of {target.Name}. 'userhop to {target.Name}' switches without asking for it, after the administrator prompt.");
+        return 0;
+    }
+
+    private static int ForgetPassword(string targetNameOrSid, TextWriter output)
+    {
+        // By SID too, so a deleted account's password can be deleted.
+        var account = SidText.TryParse(targetNameOrSid, out var parsed) ? Account.TryFromSid(parsed) : Account.Resolve(targetNameOrSid);
+        var sid = account?.Sid ?? parsed!;
+        var name = account?.Name ?? sid.Value;
+        if (Account.IsCurrentProcessElevated)
+        {
+            output.WriteLine(SavedPasswords.Forget(SavedPasswords.RequireOwner(), sid, account?.QualifiedName ?? sid.Value)
+                ? $"Deleted the saved password of {name}."
+                : $"There was no saved password of {name}.");
+            return 0;
+        }
+
+        switch (Elevation.Run(AppFiles.WindowlessPath, $"{ForgetPasswordVerb} {sid.Value}"))
+        {
+            case null:
+                output.WriteLine("Cancelled.");
+                return Elevation.CancelledExitCode;
+            case not 0:
+                output.WriteLine("Couldn't delete the password; the reason was shown in a dialog.");
+                return 1;
+            default:
+                output.WriteLine($"Deleted the saved password of {name}, if there was one.");
+                return 0;
+        }
+    }
+
+    // Through the caller's task when they have a hop; otherwise, with --password or --save, as
+    // administrator, with the saved password or one asked for now.
     private static int SwitchTo(CliCommand command, TextWriter output)
     {
         var target = Account.Resolve(command.User!);
-        if (command.Password is null && HopConfig.Load() is not null && HopRecords.Contains(target.Sid))
+        if (command.Password is null && !command.Save && HopConfig.Load() is not null && HopRecords.Contains(target.Sid))
         {
             try
             {
@@ -63,7 +151,7 @@ internal static class Commands
             }
             catch (UserHopException e) when (e.InnerException is { } inner && TaskScheduler.IsNotFound(inner))
             {
-                // The hop's task is gone, for example after a reinstall: switch once instead.
+                // The hop's task is gone, for example after a reinstall: switch as administrator instead.
             }
         }
 
@@ -82,10 +170,10 @@ internal static class Commands
                 throw new UserHopException("The password is empty; UserHop never switches with an empty password.");
             }
 
-            result = OneTimeHop.Run(target, password, timer);
+            result = OneTimeHop.Run(target, password, command.Save, timer);
             if (command.Timing)
             {
-                output.WriteLine($"One-time switch: {timer}.");
+                output.WriteLine($"Switch as administrator: {timer}.");
             }
         }
         else if (command.Password is not null)
@@ -95,7 +183,7 @@ internal static class Commands
         }
         else
         {
-            result = OneTimeHop.RunElevated(target, AppFiles.WindowlessPath);
+            result = OneTimeHop.RunElevated(target, command.Save, AppFiles.WindowlessPath);
         }
 
         output.WriteLine(result switch
@@ -103,7 +191,7 @@ internal static class Commands
             OneTimeResult.SignInScreen => $"{target.Name} isn't signed in; showing the sign-in screen.",
             OneTimeResult.Cancelled => "Cancelled.",
             OneTimeResult.Failed => "Couldn't switch; the reason was shown in a dialog.",
-            _ => $"Switched to {target.Name} once; nothing was saved.",
+            _ => command.Save ? $"Switched to {target.Name} and saved the password." : $"Switched to {target.Name}.",
         });
         return OneTimeHop.ToExitCode(result);
     }

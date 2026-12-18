@@ -25,14 +25,22 @@ internal static class StatusReport
     public static bool Write(TextWriter output)
     {
         var config = HopConfig.Load();
+        var caller = Account.Current;
+        var elevated = Account.IsCurrentProcessElevated;
         if (config is null)
         {
             output.WriteLine("UserHop isn't installed on this computer.");
+            if (elevated)
+            {
+                var saved = SecretStore.ListTargets(caller.Sid).Select(sid => Account.TryFromSid(sid)?.Name ?? sid.Value).ToList();
+                output.WriteLine(saved.Count == 0
+                    ? "You have no saved passwords."
+                    : $"Your saved passwords, for switching as administrator: {string.Join(", ", saved)}.");
+            }
+
             return false;
         }
 
-        var caller = Account.Current;
-        var elevated = Account.IsCurrentProcessElevated;
         var problems = new List<string>();
 
         var installedVersion = UninstallEntry.ReadInstalledVersion() is { } version ? $" {AppVersion.Format(version)}" : "";

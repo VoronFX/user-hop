@@ -24,7 +24,8 @@ internal sealed record CliCommand(
     string? Command = null,
     bool Timing = false,
     bool AddToPath = false,
-    string? Password = null)
+    string? Password = null,
+    bool Save = false)
 {
     public const string Usage = """
         Usage:
@@ -36,14 +37,16 @@ internal sealed record CliCommand(
                                               --hotkey sets keys such as Ctrl+Alt+1 (Ctrl or Alt, a letter, digit or F-key).
                                               --run-as sets what your hop task runs as: me (admins only; their default)
                                               or system. Standard accounts always use system. Changing it clears your
-                                              saved passwords.
+                                              saved passwords. Without UserHop installed, only saves the password, for
+                                              switching as administrator; that needs an administrator account.
           userhop remove <user>               Delete the shortcut and saved password for <user>. Also: forget.
           userhop status                      Check the installation (as administrator, also your saved passwords).
-          userhop to <user> [--timing] [--password <password>]
+          userhop to <user> [--save] [--timing] [--password <password>]
                                               Switch to <user>. Also: hop. --timing prints how long each step took.
-                                              Without a hop set up, or with --password, switches once and saves
-                                              nothing; that needs administrator rights, like tscon. --password works
-                                              only in an administrator terminal, and your shell history keeps it;
+                                              Without a hop set up, or with --password or --save, switches as
+                                              administrator, like tscon: with the saved password, or asking for it.
+                                              --save saves the password that switched. --password works only in an
+                                              administrator terminal, and your shell history keeps it;
                                               --password - reads it from piped input, or asks without echoing it.
           userhop password <user>             Update the saved password of <user>.
           userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>.
@@ -116,6 +119,7 @@ internal sealed record CliCommand(
     private static CliCommand ParseTo(string user, string[] options, string[] args)
     {
         var timing = false;
+        var save = false;
         string? password = null;
         for (var i = 0; i < options.Length; i++)
         {
@@ -123,6 +127,9 @@ internal sealed record CliCommand(
             {
                 case "--timing" when !timing:
                     timing = true;
+                    break;
+                case "--save" when !save:
+                    save = true;
                     break;
                 case "--password" when password is null && i + 1 < options.Length && options[i + 1].Length > 0:
                     password = options[++i];
@@ -132,7 +139,7 @@ internal sealed record CliCommand(
             }
         }
 
-        return new CliCommand(CliVerb.Hop, user, Timing: timing, Password: password);
+        return new CliCommand(CliVerb.Hop, user, Timing: timing, Password: password, Save: save);
     }
 
     private static CliCommand ParseHook(string kind, string command, string? user, string[] args)

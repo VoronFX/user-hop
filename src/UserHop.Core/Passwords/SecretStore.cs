@@ -8,9 +8,10 @@ using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
 
-// Task-mode password store. The key is readable only by SYSTEM and Administrators, so unelevated
-// programs can't read it. Each value is also DPAPI-encrypted by the caller's task: as the caller, so
-// another admin who reads the key can't simply decrypt it, or as SYSTEM, which any admin can run as.
+// The saved passwords. The key is readable only by SYSTEM and Administrators, so unelevated programs
+// can't read it. Each value is also DPAPI-encrypted by the caller's task or, saved without it, by the
+// caller elevated: as the caller, so another admin who reads the key can't simply decrypt it, or as
+// SYSTEM, which any admin can run as.
 internal static unsafe class SecretStore
 {
     private const string KeyPath = HopConfig.KeyPath + @"\Secrets";
@@ -58,6 +59,16 @@ internal static unsafe class SecretStore
     {
         using var key = Registry.LocalMachine.OpenSubKey($@"{KeyPath}\{owner}");
         return [.. (key?.GetValueNames() ?? []).Select(name => SidText.TryParse(name, out var sid) ? sid : null).OfType<SecurityIdentifier>()];
+    }
+
+    public static bool IsEmpty()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(KeyPath);
+        return key is null || key.GetSubKeyNames().All(name =>
+        {
+            using var owner = key.OpenSubKey(name);
+            return owner is null || owner.ValueCount == 0;
+        });
     }
 
     // Binding the blob to its owner and target stops a stored value from being moved to another of either.

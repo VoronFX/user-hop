@@ -42,9 +42,15 @@ Each account sets up its own hops:
 
 To switch both ways, set up a hop from each account.
 
-## Switch once without setting up
+## Use it without installing
 
-`userhop to <user>` switches like `tscon`, without installing or saving anything. It needs administrator rights and asks for the password. In an administrator terminal, `--password -` reads it from piped input or asks without echoing it. Without installing, run the downloaded file by its name in a terminal, or rename it to `userhop.exe`.
+Without installing, the downloaded file switches as administrator, like `tscon`: each switch asks for administrator approval. In a terminal, run it by its file name, or rename it to `userhop.exe` and run `userhop`.
+
+- `userhop to <user>` asks for the password and saves nothing. In an administrator terminal, `--password -` reads it from piped input or asks without echoing it.
+- `userhop add <user>`, or `userhop to <user> --save`, saves the password, so later switches only ask for administrator approval, and from an administrator terminal for nothing. This needs an administrator account; installing later reuses the saved passwords.
+- `userhop forget <user>` deletes a saved password. Deleting the last one leaves nothing of UserHop on the PC; so does `userhop uninstall`.
+
+The saved passwords are kept like installed hops' passwords (see [How it works](#how-it-works)), and only your own programs running as administrator can read them. Installing is still the better choice for daily use: hops then need no administrator approval, and UserHop runs from Program Files, where other programs can't replace it.
 
 ## Commands
 
@@ -55,7 +61,7 @@ userhop add <user> [--desktop] [--hotkey <keys>] [--run-as me|system]
                                     Set up a hop to <user>: creates the shortcut and asks for their password.
 userhop remove <user>               Delete the shortcut and saved password for <user>. Also: forget.
 userhop status                      Check the installation (as administrator, also your saved passwords).
-userhop to <user> [--timing] [--password <password>]
+userhop to <user> [--save] [--timing] [--password <password>]
                                     Switch to <user>. Also: hop.
 userhop password <user>             Update the saved password of <user>.
 userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>.
@@ -63,7 +69,7 @@ userhop hook <prehop | posthop> <command | none> [--to <user>]
                                     Set or remove a command run before or after switching.
 ```
 
-Run `add`, `remove` and `hotkey` in a terminal without administrator rights: run as administrator, UserHop doesn't change files in your own folders, because other programs could redirect them. Accounts that always run as administrator, with UAC off, aren't affected. `userhop help` explains each option.
+With UserHop installed, run `add`, `remove` and `hotkey` in a terminal without administrator rights: run as administrator, UserHop doesn't change files in your own folders, because other programs could redirect them. Accounts that always run as administrator, with UAC off, aren't affected. `userhop help` explains each option.
 
 For your own shortcuts and scripts, `UserHop.exe to <user>` switches without a console window; errors show in a dialog. On Windows before 11 24H2, use the installed `UserHopW.exe` instead, which opens no console window there.
 

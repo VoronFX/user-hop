@@ -53,7 +53,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 
 | Data | Where | Who can write | Who can read |
 |---|---|---|---|
-| Passwords | `HKLM\SOFTWARE\UserHop\Secrets\<caller SID>`, one value per target, DPAPI-encrypted with the caller and target SIDs in the entropy: as the caller, or as SYSTEM for SYSTEM tasks | Administrators, SYSTEM | Administrators, SYSTEM; only the caller can decrypt, or for SYSTEM tasks SYSTEM, which any admin can run as |
+| Passwords | `HKLM\SOFTWARE\UserHop\Secrets\<caller SID>`, one value per target, DPAPI-encrypted with the caller and target SIDs in the entropy: as the caller (by their task, or elevated without installing), or as SYSTEM for SYSTEM tasks | Administrators, SYSTEM | Administrators, SYSTEM; only the caller can decrypt, or for SYSTEM tasks SYSTEM, which any admin can run as |
 | Machine config: install folder | `HKLM\SOFTWARE\UserHop` | Administrators | Users |
 | Hop record: targets, per-target hooks (`Hops\<target SID>`); hooks for every hop; created shortcuts | `HKCU\Software\UserHop` | That user | That user |
 | Icons | `%LOCALAPPDATA%\UserHop\Icons` | That user | That user |
@@ -65,7 +65,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 - **Worker input:** strictly parsed arguments: the request, and for SYSTEM tasks the caller's SID fixed when the task was created; canonical SIDs only.
 - **Passwords:** only passwords that `LogonUser` accepts are stored. At most three attempts per prompt, so a stuck prompt can't lock the account out. Passwords never appear on a command line or in logs, and buffers are wiped after use.
 - **What a malicious program running as the user can do:** trigger a hop or a password prompt (a nuisance). It can't read saved passwords.
-
+- **Without installing:** an administrator can save passwords for switching as administrator. Only a process they elevated, running as the account signed in to the session, reads or writes them; nothing stays elevated between uses. A program running as the user could replace the downloaded exe before the next approved elevation, which is why installing stays the recommendation for daily use.
 
 ## 5. Speed
 
@@ -75,7 +75,7 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
 
 - GitHub Actions: CI builds, checks formatting and runs the tests on each push to `main` and each pull request. A `v*` tag matching `<Version>` creates a draft release with one NativeAOT exe each for `win-x64` and `win-arm64`, `SHA256SUMS.txt` and a build provenance attestation for each exe (`gh attestation verify`); ARM64 is cross-compiled on the x64 runner. Actions are pinned to commit SHAs; building and testing run with a read-only token, and only the final job, which runs no build code, can write, sign and publish.
 - **One file:** `UserHop.exe` is a console program whose manifest sets `consoleAllocationPolicy` to `detached`: from a terminal it prints and the terminal waits for it; from a shortcut, a task or the administrator prompt it gets no console (tested on 26300 for each way UserHop is started). It decides by whether a console or redirected output is attached: with one, it prints; without, errors show in dialogs, and status and help show their text in one. Windows before 11 24H2 ignores the setting, so the release build embeds `UserHopW.exe`, the same program built as a windowed app (Deflate-compressed, about 1.5 MB), and install writes it there; shortcuts, the jump list and the tasks then run it. An installation that has it keeps it across updates. Elsewhere on such Windows, `UserHop.exe` closes the console Windows gave it at once, so it shows only for a moment. Considered: carrying the console program inside a windowed one, which needs both files even to use from a terminal; and a tiny windowed launcher instead of a whole second build, which adds a process to every hop.
-- First run: open the downloaded `UserHop.exe`, which offers to install (or run `userhop install` as admin). Each account that hops then opens UserHop from Start, or runs `userhop add <user>`.
+- First run: open the downloaded `UserHop.exe`, which offers to install (or run `userhop install` as admin). Each account that hops then opens UserHop from Start, or runs `userhop add <user>`. Without installing, it switches as administrator, and `add`, `forget` and `to --save` manage saved passwords for that.
 - Building from source: `build/publish.ps1` (needs the VS C++ build tools for NativeAOT). It builds the windowed copy first, then `UserHop.exe` with the copy embedded.
 - Updates: opening a newer `UserHop.exe` offers Update, keeping hops, shortcuts and passwords; older copies are refused. Files in use are renamed aside and deleted at the next restart. The version is recorded in the Settings > Apps entry, which also uninstalls.
 - **Later:** a winget manifest (`winget upgrade` then works with no updater in UserHop); a "Check for updates" button that downloads the release and checks its SHA-256.
