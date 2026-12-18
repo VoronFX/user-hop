@@ -37,12 +37,43 @@ internal sealed class WizardPage
     public Func<WizardPage>? Back { get; init; }
 }
 
+// Button and option IDs of the page shown. Each page gets IDs no earlier page used: a click can arrive
+// after its page was replaced (UI Automation can deliver one late), and must not press a button of the
+// next page that happens to have the same ID.
+internal sealed class WizardIds
+{
+    // Above the common buttons' IDs, IDOK (1) to IDCLOSE (8).
+    private const int FirstId = 100;
+
+    private int _next = FirstId;
+    private int _buttonCount;
+    private int _optionCount;
+
+    public int FirstButton { get; private set; }
+
+    public int FirstOption { get; private set; }
+
+    public static bool IsCommonButton(int id) => id is > 0 and < FirstId;
+
+    public void StartPage(int buttons, int options)
+    {
+        (FirstButton, _buttonCount) = (_next, buttons);
+        (FirstOption, _optionCount) = (_next + buttons, options);
+        _next += buttons + options;
+    }
+
+    // -1 for an ID that isn't one of this page's.
+    public int ButtonIndex(int id) => IndexIn(id, FirstButton, _buttonCount);
+
+    public int OptionIndex(int id) => IndexIn(id, FirstOption, _optionCount);
+
+    private static int IndexIn(int id, int first, int count) => id >= first && id < first + count ? id - first : -1;
+}
+
 // One window whose pages are task dialogs, so moving between pages doesn't flash new windows.
 internal sealed unsafe class Wizard : IDisposable
 {
-    private const int FirstButtonId = 100;
-    private const int FirstOptionId = 200;
-
+    private readonly WizardIds _ids = new();
     private readonly List<nint> _allocations = [];
     private readonly nint _icon;
     private GCHandle _self;
@@ -109,14 +140,18 @@ internal sealed unsafe class Wizard : IDisposable
                 {
                     if (_page.Buttons[i].NeedsElevation)
                     {
-                        _ = SendMessage(window, TdmSetButtonElevationRequiredState, (nuint)(FirstButtonId + i), 1);
+                        _ = SendMessage(window, TdmSetButtonElevationRequiredState, (nuint)(_ids.FirstButton + i), 1);
                     }
                 }
 
                 return 0;
 
             case TdnRadioButtonClicked:
-                _option = (int)wParam - FirstOptionId;
+                if (_ids.OptionIndex((int)wParam) is >= 0 and var option)
+                {
+                    _option = option;
+                }
+
                 return 0;
 
             case TdnVerificationClicked:
@@ -124,7 +159,13 @@ internal sealed unsafe class Wizard : IDisposable
                 return 0;
 
             case TdnButtonClicked:
-                if (NextPage((int)wParam) is not { } next)
+                var index = _ids.ButtonIndex((int)wParam);
+                if (index < 0 && !WizardIds.IsCommonButton((int)wParam))
+                {
+                    return SFalse;
+                }
+
+                if (NextPage(index) is not { } next)
                 {
                     return 0;
                 }
@@ -138,13 +179,13 @@ internal sealed unsafe class Wizard : IDisposable
         }
     }
 
-    private WizardPage? NextPage(int buttonId)
+    // index is the clicked button's, or -1 for a common button: Cancel, Close or OK.
+    private WizardPage? NextPage(int index)
     {
         var page = _page;
         try
         {
-            var index = buttonId - FirstButtonId;
-            return index >= 0 && index < page.Buttons.Count
+            return index >= 0
                 ? page.Buttons[index].OnClick(new WizardChoice(_option, _checked))
                 : page.Back?.Invoke();
         }
@@ -160,17 +201,18 @@ internal sealed unsafe class Wizard : IDisposable
     {
         _option = 0;
         _checked = false;
+        _ids.StartPage(page.Buttons.Count, page.Options.Count);
 
         var buttons = (TaskDialogButton*)Allocate(sizeof(TaskDialogButton) * page.Buttons.Count);
         for (var i = 0; i < page.Buttons.Count; i++)
         {
-            buttons[i] = new TaskDialogButton { ButtonId = FirstButtonId + i, Text = Text(page.Buttons[i].Text) };
+            buttons[i] = new TaskDialogButton { ButtonId = _ids.FirstButton + i, Text = Text(page.Buttons[i].Text) };
         }
 
         var options = (TaskDialogButton*)Allocate(sizeof(TaskDialogButton) * page.Options.Count);
         for (var i = 0; i < page.Options.Count; i++)
         {
-            options[i] = new TaskDialogButton { ButtonId = FirstOptionId + i, Text = Text(page.Options[i]) };
+            options[i] = new TaskDialogButton { ButtonId = _ids.FirstOption + i, Text = Text(page.Options[i]) };
         }
 
         var useAppIcon = page.Icon is null && _icon != 0;
@@ -188,7 +230,7 @@ internal sealed unsafe class Wizard : IDisposable
             Buttons = buttons,
             RadioButtonCount = (uint)page.Options.Count,
             RadioButtons = (nint)options,
-            DefaultRadioButton = FirstOptionId,
+            DefaultRadioButton = _ids.FirstOption,
             VerificationText = Text(page.Checkbox),
             ExpandedInformation = Text(page.Details),
             FooterIcon = page.Footer is null ? 0 : TdInformationIcon,
