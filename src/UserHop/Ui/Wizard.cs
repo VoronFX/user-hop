@@ -39,7 +39,8 @@ internal sealed class WizardPage
 
 // Button and option IDs of the page shown. Each page gets IDs no earlier page used: a click can arrive
 // after its page was replaced (UI Automation can deliver one late), and must not press a button of the
-// next page that happens to have the same ID.
+// next page that happens to have the same ID. Cancel, Close and OK keep their IDs on every page, so a late
+// one still goes back from the page shown.
 internal sealed class WizardIds
 {
     // Above the common buttons' IDs, IDOK (1) to IDCLOSE (8).
