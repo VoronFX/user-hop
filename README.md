@@ -116,6 +116,14 @@ The integration tests in `tests/integration` install and uninstall the published
 
 [docs/development-plan.md](docs/development-plan.md) covers the design and decisions.
 
+## Code signing policy
+
+UserHop has applied for free code signing for open source projects: once accepted, free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Until then, releases aren't signed; check them with `gh attestation verify` as described under [Install](#install).
+
+- **Builds:** every release file is built from this repository by the [release workflow](.github/workflows/release.yml) on GitHub Actions, from the tagged commit, and attested by GitHub.
+- **Team:** [Ihor Voronin](https://github.com/VoronFX) is the author, reviews every outside contribution before it's merged, and approves each release before it's signed.
+- **Privacy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The only connection UserHop makes is the update check, when you ask for it.
+
 ## License
 
 [MIT](LICENSE)
