@@ -1,7 +1,7 @@
 // UserHop's credential provider, loaded by LogonUI. When the UserHop worker sends the console to the sign-in
 // screen to sign an account in, it offers that account's credentials once, over a named pipe that only SYSTEM
-// can open, named in a key only administrators and SYSTEM can read. This provider takes them and signs in at
-// once. Without such a request it offers nothing, and the sign-in screen is unchanged. Any failure counts as no
+// can open. The worker names the pipe, and itself, in a key that only administrators and SYSTEM can change.
+// This provider takes the credentials and signs in at once. Without such a request it offers nothing, and the sign-in screen is unchanged. Any failure counts as no
 // request: a fault here would break every sign-in.
 #define WIN32_NO_STATUS
 #include <windows.h>
@@ -79,32 +79,67 @@ static HRESULT DuplicateString(PCWSTR source, PWSTR* copy)
     return S_OK;
 }
 
-// The pipe's name, \\.\pipe\UserHop.SignIn. and 32 hex digits, which the worker picks at random for each
-// request so that no other program can take the name first.
-static bool ReadPipePath(wchar_t* path, size_t capacity)
+// The worker's offer: a pipe with a random name, so no program can create it first, and the process that
+// created it. The key's value is the name, UserHop.SignIn. and 32 hex digits, then "|", the process ID and "|",
+// its creation time as a FILETIME, both decimal. Checking both keeps a process that reuses the ID of a worker
+// that stopped from serving a leftover name.
+struct Offer
 {
-    wchar_t name[64];
-    DWORD size = sizeof(name);
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, PipeKey, L"Pipe", RRF_RT_REG_SZ, nullptr, name, &size) != ERROR_SUCCESS)
+    wchar_t path[96];
+    DWORD serverId;
+    FILETIME serverCreated;
+};
+
+static bool ReadNumber(PCWSTR start, wchar_t terminator, unsigned long long* number)
+{
+    wchar_t* end;
+    if (!iswdigit(*start))
+    {
+        return false;
+    }
+
+    *number = wcstoull(start, &end, 10);
+    return *end == terminator;
+}
+
+static bool ReadOffer(Offer& offer)
+{
+    wchar_t value[128];
+    DWORD size = sizeof(value);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, PipeKey, L"Pipe", RRF_RT_REG_SZ, nullptr, value, &size) != ERROR_SUCCESS)
     {
         return false;
     }
 
     size_t prefixLength = ARRAYSIZE(PipePrefix) - 1;
-    if (wcsncmp(name, PipePrefix, prefixLength) != 0 || wcslen(name) != prefixLength + 32)
+    size_t nameLength = prefixLength + 32;
+    if (wcsncmp(value, PipePrefix, prefixLength) != 0 || wcslen(value) <= nameLength || value[nameLength] != L'|')
     {
         return false;
     }
 
-    for (size_t i = prefixLength; i < prefixLength + 32; i++)
+    for (size_t i = prefixLength; i < nameLength; i++)
     {
-        if (!iswxdigit(name[i]))
+        if (!iswxdigit(value[i]))
         {
             return false;
         }
     }
 
-    return swprintf_s(path, capacity, L"\\\\.\\pipe\\%s", name) > 0;
+    PCWSTR id = value + nameLength + 1;
+    PCWSTR created = wcschr(id, L'|');
+    unsigned long long serverId;
+    unsigned long long serverCreated;
+    if (!created || !ReadNumber(id, L'|', &serverId) || serverId == 0 || serverId > MAXDWORD || !ReadNumber(created + 1, L'\0', &serverCreated))
+    {
+        return false;
+    }
+
+    value[nameLength] = L'\0';
+    offer.serverId = static_cast<DWORD>(serverId);
+    offer.serverCreated.dwLowDateTime = static_cast<DWORD>(serverCreated);
+    offer.serverCreated.dwHighDateTime = static_cast<DWORD>(serverCreated >> 32);
+    return swprintf_s(offer.path, ARRAYSIZE(offer.path), L"\\\\.\\pipe\\%s", value) > 0;
 }
 
 // "Interactive logon: Require Windows Hello for Business or smart card". Windows refuses password logons then
@@ -128,9 +163,9 @@ static bool EqualsIgnoringCase(PCWSTR first, int firstLength, PCWSTR second)
     return CompareStringOrdinal(first, firstLength, second, -1, TRUE) == CSTR_EQUAL;
 }
 
-// The pipe's server must be the installed UserHop, running elevated: UserHop.exe or UserHopW.exe in the
-// directory install recorded, which only administrators can change.
-static bool IsInstalledUserHop(HANDLE pipe)
+// The pipe's server must be the process the offer names, and the installed UserHop running elevated:
+// UserHop.exe or UserHopW.exe in the directory install recorded, which only administrators can change.
+static bool IsInstalledUserHop(HANDLE pipe, const Offer& offer)
 {
     wchar_t directory[MAX_PATH];
     DWORD size = sizeof(directory);
@@ -146,7 +181,7 @@ static bool IsInstalledUserHop(HANDLE pipe)
     }
 
     ULONG serverId;
-    if (directoryLength == 0 || !GetNamedPipeServerProcessId(pipe, &serverId))
+    if (directoryLength == 0 || !GetNamedPipeServerProcessId(pipe, &serverId) || serverId != offer.serverId)
     {
         return false;
     }
@@ -161,7 +196,11 @@ static bool IsInstalledUserHop(HANDLE pipe)
     wchar_t image[MAX_PATH * 2];
     DWORD imageLength = ARRAYSIZE(image);
     HANDLE token;
-    if (QueryFullProcessImageNameW(process, 0, image, &imageLength) && OpenProcessToken(process, TOKEN_QUERY, &token))
+    FILETIME created, exited, kernel, user;
+    if (GetProcessTimes(process, &created, &exited, &kernel, &user)
+        && CompareFileTime(&created, &offer.serverCreated) == 0
+        && QueryFullProcessImageNameW(process, 0, image, &imageLength)
+        && OpenProcessToken(process, TOKEN_QUERY, &token))
     {
         TOKEN_ELEVATION elevation{};
         DWORD returned;
@@ -237,13 +276,13 @@ static bool ReadString(HANDLE pipe, wchar_t* destination, size_t capacity, UINT1
 static void ReceiveRequest(Request& request)
 {
     request.Clear();
-    wchar_t path[96];
-    if (!IsInConsoleSession() || RequiresSmartCardOrHello() || !ReadPipePath(path, ARRAYSIZE(path)))
+    Offer offer{};
+    if (!IsInConsoleSession() || RequiresSmartCardOrHello() || !ReadOffer(offer))
     {
         return;
     }
 
-    HANDLE pipe = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+    HANDLE pipe = CreateFileW(offer.path, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
     if (pipe == INVALID_HANDLE_VALUE)
     {
         return;
@@ -253,7 +292,7 @@ static void ReceiveRequest(Request& request)
     request.received = GetTickCount64();
     ULONGLONG deadline = request.received + ReadTimeoutMs;
     RequestHeader header{};
-    request.present = IsInstalledUserHop(pipe)
+    request.present = IsInstalledUserHop(pipe, offer)
         && Transfer(pipe, &header, sizeof(header), false, deadline)
         && header.magic == RequestMagic
         && ReadString(pipe, request.domain, ARRAYSIZE(request.domain), header.domainLength, deadline)

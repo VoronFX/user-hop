@@ -92,7 +92,7 @@ A hop starts your task, which connects the other account's session to your scree
 
 Off unless an administrator turns it on for the PC, with **Manage** > **Turn on automatic sign-in** or `userhop sign-in on`. It then registers `UserHopSignIn.dll`, a credential provider, which Windows' sign-in screen loads. A hop to an account that isn't signed in checks the saved password with Windows, sends the screen to the sign-in screen, and offers the password there once:
 
-- over a named pipe only SYSTEM can open, with a random name that only administrators and SYSTEM can look up, and only to the sign-in screen of the session that took over the PC's screen;
+- over a named pipe only SYSTEM can open, with a random name so no program can create it first, and only to the sign-in screen of the session that took over the PC's screen;
 - the provider takes it only from the installed, elevated UserHop, only to sign in (never to unlock a session or answer a password prompt), and only when the PC's screen shows the sign-in screen;
 - the provider hands it to Windows only while the hop still waits, up to 20 seconds for the sign-in screen and 30 more for it to use the password.
 

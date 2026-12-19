@@ -18,8 +18,8 @@ internal static partial class AutoSignIn
     private const string ClassKeyPath = @"SOFTWARE\Classes\CLSID\" + ProviderId;
     private const string Description = "UserHop automatic sign-in";
 
-    // Where SignInOffer names its pipe for the provider. Only administrators and SYSTEM can read it, so other
-    // accounts can't learn the name in time to take it.
+    // Where SignInOffer names its pipe and its own process for the provider. Only administrators and SYSTEM can
+    // change it, so the provider can trust the process it names.
     private const string RequestKeyPath = HopConfig.KeyPath + @"\SignIn";
     private const string RequestKeySddl = "D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)";
 

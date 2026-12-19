@@ -26,9 +26,10 @@ internal enum SignInOutcome
 }
 
 // One account's credentials for UserHopSignIn.dll, over a pipe only SYSTEM can open (LogonUI runs as SYSTEM).
-// Its name is random, so no program can take it first, and published in a key only administrators and SYSTEM
-// can read. Opened before the console goes to the sign-in screen, so it's there when LogonUI starts. Sent once,
-// only to LogonUI in the new console session; nothing is left behind if the worker stops.
+// Its name is random, so no program can create it first. The provider reads the name, with this process's ID
+// and creation time, from a key only administrators and SYSTEM can change, and serves only that process.
+// Opened before the console goes to the sign-in screen, so it's there when LogonUI starts. Sent once, only to
+// LogonUI in the new console session; nothing is left behind if the worker stops.
 internal sealed partial class SignInOffer : IDisposable
 {
     private const string PipeValue = "Pipe";
@@ -47,12 +48,12 @@ internal sealed partial class SignInOffer : IDisposable
     private static readonly TimeSpan s_signInTimeout = TimeSpan.FromSeconds(90);
 
     private readonly NamedPipeServerStream _pipe;
-    private readonly string _name;
+    private readonly string _offerValue;
 
-    private SignInOffer(NamedPipeServerStream pipe, string name)
+    private SignInOffer(NamedPipeServerStream pipe, string offerValue)
     {
         _pipe = pipe;
-        _name = name;
+        _offerValue = offerValue;
     }
 
     // Null if the pipe couldn't be created.
@@ -76,11 +77,13 @@ internal sealed partial class SignInOffer : IDisposable
                 return null;
             }
 
-            var offer = new SignInOffer(new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConnected: false, handle), name);
+            _ = GetProcessTimes(GetCurrentProcess(), out var created, out _, out _, out _);
+            var offer = new SignInOffer(
+                new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConnected: false, handle), $"{name}|{Environment.ProcessId}|{created}");
             try
             {
                 using var key = AutoSignIn.OpenRequestKey();
-                key.SetValue(PipeValue, name);
+                key.SetValue(PipeValue, offer._offerValue);
                 return offer;
             }
             catch
@@ -164,7 +167,7 @@ internal sealed partial class SignInOffer : IDisposable
     {
         _pipe.Dispose();
         using var key = AutoSignIn.OpenRequestKey();
-        if (key.GetValue(PipeValue) as string == _name)
+        if (key.GetValue(PipeValue) as string == _offerValue)
         {
             key.DeleteValue(PipeValue);
         }
@@ -237,6 +240,13 @@ internal sealed partial class SignInOffer : IDisposable
     [LibraryImport("advapi32.dll", EntryPoint = "ConvertStringSecurityDescriptorToSecurityDescriptorW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool ConvertStringSecurityDescriptorToSecurityDescriptor(string descriptor, uint revision, out nint securityDescriptor, nint size);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial nint GetCurrentProcess();
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetProcessTimes(nint process, out long creationTime, out long exitTime, out long kernelTime, out long userTime);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     private static partial nint OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, uint processId);
