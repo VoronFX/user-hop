@@ -16,7 +16,34 @@ internal static class SetupWindow
         // Groups the window with the pinned "UserHop" icon on the taskbar.
         _ = SetCurrentProcessExplicitAppUserModelID(JumpList.AppUserModelId);
         var config = HopConfig.Load();
-        Wizard.Run(config is not null && Installer.SamePath(AppContext.BaseDirectory, config.InstallDirectory) ? Home(config) : Install(config));
+        if (config is not null && Installer.SamePath(AppContext.BaseDirectory, config.InstallDirectory))
+        {
+            RefreshJumpLists(config);
+            Wizard.Run(Home(config));
+        }
+        else
+        {
+            Wizard.Run(Install(config));
+        }
+    }
+
+    // Hops set up before an update get the lists the new version builds. Not from an administrator
+    // prompt, for the same reason as shortcuts: the lists are files in the user's own folders.
+    private static void RefreshJumpLists(HopConfig config)
+    {
+        if (Account.IsCurrentProcessUacElevated)
+        {
+            return;
+        }
+
+        try
+        {
+            JumpList.Update(config);
+        }
+        catch (COMException)
+        {
+            // Lists are a convenience; the next add or remove tries again.
+        }
     }
 
     // Opened by Settings > Apps > Uninstall.
