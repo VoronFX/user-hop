@@ -30,20 +30,8 @@ internal static class Hooks
         }
     }
 
-    // Hooks come from the user's own registry, which any of their programs can change, so a hop from an
-    // administrator terminal skips them rather than run them as administrator. Accounts with UAC off are
-    // administrators everywhere anyway.
-    private static List<string> Commands(SecurityIdentifier target, HookKind kind)
-    {
-        var commands = new[] { HopRecords.GetHook(null, kind), HopRecords.GetHook(target, kind) }.OfType<string>().ToList();
-        if (commands.Count > 0 && Account.IsCurrentProcessUacElevated)
-        {
-            AuditLog.Warning(AuditEvent.HookFailed, $"Skipped the {kind} command: hooks don't run as administrator. Switch from a terminal without administrator rights to run them.");
-            return [];
-        }
-
-        return commands;
-    }
+    private static IEnumerable<string> Commands(SecurityIdentifier target, HookKind kind) =>
+        new[] { HopRecords.GetHook(null, kind), HopRecords.GetHook(target, kind) }.OfType<string>();
 
     // cmd.exe doesn't understand the \" escaping ArgumentList would add to quotes in the command. With
     // /s, it drops only the outer quotes added here and runs the command as typed.
@@ -54,11 +42,26 @@ internal static class Hooks
             UseShellExecute = false,
         };
 
+    // Hooks come from the user's own registry, which any of their programs can change, so from an
+    // administrator terminal they start without administrator rights, or not at all. Accounts with UAC
+    // off are administrators everywhere anyway.
     private static Process? Start(string command, HookKind kind)
     {
+        var info = StartInfo(command);
         try
         {
-            return Process.Start(StartInfo(command));
+            if (!Account.IsCurrentProcessUacElevated)
+            {
+                return Process.Start(info);
+            }
+
+            if (UnelevatedProcess.TryStart(info.FileName, info.Arguments, out var process))
+            {
+                return process;
+            }
+
+            AuditLog.Warning(AuditEvent.HookFailed, $"Skipped the {kind} command: hooks don't run as administrator, and no unelevated Explorer runs as you to start it with.");
+            return null;
         }
         catch (Win32Exception e)
         {

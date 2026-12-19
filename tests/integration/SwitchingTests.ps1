@@ -230,8 +230,9 @@ try {
         Assert-Events $since 1005
     }
 
-    # Any program running as the user can change the hooks, so a hop from an administrator terminal skips them.
-    Invoke-SwitchTest 'hooks run around an unelevated hop, without administrator rights, and not from an administrator terminal' {
+    # Any program running as the user can change the hooks, so they never run as administrator, even for
+    # a hop from an administrator terminal.
+    Invoke-SwitchTest 'hooks run without administrator rights, from a shortcut and from an administrator terminal' {
         Assert-ExitCode (Invoke-Unelevated @('hook', 'prehop', "whoami /groups > `"$($hookFiles[0])`"")) 0
         Assert-ExitCode (Invoke-Unelevated @('hook', 'posthop', "echo post> `"$($hookFiles[1])`"", '--to', $Target)) 0
         try {
@@ -245,8 +246,10 @@ try {
                 Wait-TaskIdle
                 Assert-ExitCode (Invoke-Cli @('to', $Target)) 0
                 Assert-Switched
-                Start-Sleep -Seconds 2
-                Assert-True (-not (Test-Path $hookFiles[0]) -and -not (Test-Path $hookFiles[1])) 'no hook run from the administrator terminal'
+                $deadline = (Get-Date).AddSeconds(10)
+                while (-not (Test-Path $hookFiles[1]) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+                Assert-True (Test-Path $hookFiles[1]) 'the PostHop command to run for a hop from the administrator terminal'
+                Assert-True ((Get-Content $hookFiles[0] -Raw) -match 'S-1-16-8192') 'the PreHop command from the administrator terminal to run without administrator rights (Medium integrity)'
             }
         }
         finally {
