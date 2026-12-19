@@ -11,7 +11,7 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
 - **Switch from anywhere:** a "Switch to *name*" shortcut in Start (optionally on the desktop), with that account's picture as its icon. Pin it and give it a hotkey. Right-click the pinned UserHop app for a "Switch to" list, or a pinned "Switch to" shortcut for the other hops and the UserHop window.
 - **Any account that knows a password can hop.** Knowing the other account's password is the permission. Standard (non-admin) accounts can hop too, after an admin approves it once.
 - **Over Remote Desktop:** a hop moves the other account's session, unlocked, into your Remote Desktop window.
-- **Signed-out accounts:** a hop shows the sign-in screen with that account selected, ready for its password or PIN.
+- **Signed-out accounts:** a hop shows the sign-in screen with that account selected, ready for its password or PIN. With **automatic sign-in** turned on, it signs the account in with its saved password instead.
 - **One file:** a single NativeAOT `UserHop.exe` of about 5 MB that works installed or straight from Downloads. No .NET runtime, no service.
 - **Hooks:** run your own command before or after a hop, for example to pause music.
 
@@ -71,6 +71,7 @@ userhop password <user>             Update the saved password of <user>.
 userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>.
 userhop hook <prehop | posthop> <command | none> [--to <user>]
                                     Set or remove a command run before or after switching.
+userhop sign-in <on | off>          Turn automatic sign-in on or off for this PC (run as administrator).
 userhop update                      Ask GitHub whether a newer version is out.
 ```
 
@@ -86,6 +87,15 @@ Switching to another account's session takes administrator rights and that accou
 - **Passwords:** saved in `HKLM\SOFTWARE\UserHop\Secrets`, which only administrators and SYSTEM can read, and encrypted with DPAPI by your task. A task that runs as you is the only one that can decrypt them; for a SYSTEM task, any administrator could, since administrators can run programs as SYSTEM. UserHop saves a password only after Windows accepts it, and asks again when it changes.
 
 A hop starts your task, which connects the other account's session to your screen. UserHop adds about 50 ms to Windows' own 1–1.3 second switch.
+
+### Automatic sign-in
+
+Off unless an administrator turns it on for the PC, with **Manage** > **Turn on automatic sign-in** or `userhop sign-in on`. It then registers `UserHopSignIn.dll`, a credential provider, which Windows' sign-in screen loads. A hop to an account that isn't signed in checks the saved password with Windows, sends the screen to the sign-in screen, and offers the password there once:
+
+- over a named pipe only SYSTEM can open, for up to 20 seconds, and only to the sign-in screen of the session that took over the PC's screen;
+- the provider takes it only from the installed, elevated UserHop, only to sign in (never to unlock a session or answer a password prompt), and only when the PC's screen shows the sign-in screen.
+
+Without such an offer, the provider adds nothing to the sign-in screen. If anything fails, the hop ends at the account's tile, as with automatic sign-in off. Policies that require Ctrl+Alt+Del first, or that exclude credential providers, also leave it there. To exclude UserHop's with Group Policy, add `{D42DEC71-630B-4532-A4AF-2C4570016ACC}` to **Exclude credential providers** (Computer Configuration > Administrative Templates > System > Logon). `userhop sign-in off` and uninstalling unregister it.
 
 ### Security
 
@@ -112,7 +122,7 @@ dotnet test
 
 The integration tests in `tests/integration` install and uninstall the published build, so they need an administrator and a PC without UserHop. `tests/vm/Invoke-VmTests.ps1` runs them all inside a Hyper-V VM instead, so nothing switches on your screen; [docs/manual-tests.md](docs/manual-tests.md) describes both.
 
-`build/publish.ps1` builds UserHop twice: as a windowed app, `UserHopW.exe`, which it compresses and embeds, then as `UserHop.exe`, a console program whose manifest asks Windows (11 24H2 and later) for no console unless a terminal started it.
+`build/publish.ps1` builds UserHop twice: as a windowed app, `UserHopW.exe`, which it compresses and embeds, then as `UserHop.exe`, a console program whose manifest asks Windows (11 24H2 and later) for no console unless a terminal started it. It also builds `UserHopSignIn.dll`, the C++ credential provider for automatic sign-in in `src/UserHop.SignIn`, with `build/build-signin.ps1`, and embeds it too.
 
 [docs/development-plan.md](docs/development-plan.md) covers the design and decisions.
 
