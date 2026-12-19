@@ -4,7 +4,9 @@ namespace UserHop;
 
 internal static partial class Terminal
 {
+    private const int StdInputHandle = -10;
     private const int StdOutputHandle = -11;
+    private const int StdErrorHandle = -12;
     private const uint FileTypeDisk = 1;
     private const uint FileTypePipe = 3;
 
@@ -21,7 +23,13 @@ internal static partial class Terminal
                 return true;
             }
 
+            // FreeConsole closes the console's handles but leaves their values as the standard handles. Windows
+            // reuses those values for other objects, which Process.Start would then pass to the child, or fail on.
             _ = FreeConsole();
+            foreach (var standardHandle in (ReadOnlySpan<int>)[StdInputHandle, StdOutputHandle, StdErrorHandle])
+            {
+                _ = SetStdHandle(standardHandle, 0);
+            }
         }
 
         return GetFileType(GetStdHandle(StdOutputHandle)) is FileTypeDisk or FileTypePipe;
@@ -39,6 +47,10 @@ internal static partial class Terminal
 
     [LibraryImport("kernel32.dll")]
     private static partial nint GetStdHandle(int handle);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetStdHandle(int handle, nint value);
 
     [LibraryImport("kernel32.dll")]
     private static partial uint GetFileType(nint file);
