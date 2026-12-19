@@ -8,6 +8,8 @@ public sealed class UpdateCheckTests
     [InlineData("""{"tag_name":"v1.2.3-beta"}""", null)]
     [InlineData("""{"tag_name":"1.2.3"}""", null)]
     [InlineData("""{"tag_name":"v99999999999.0.0"}""", null)]
+    [InlineData("""{"tag_name":"v\u0661.0.0"}""", null)]
+    [InlineData("""{"tag_name":"v1.2.3\n"}""", null)]
     [InlineData("""{"message":"Not Found"}""", null)]
     [InlineData("""[{"tag_name":"v1.2.3"}]""", null)]
     [InlineData("""{"tag_name":""", null)]

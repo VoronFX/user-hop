@@ -17,14 +17,18 @@ internal static unsafe partial class DialogMethods
     public const int TdfUseHiconMain = 0x0002;
     public const int TdfAllowDialogCancellation = 0x0008;
     public const int TdfUseCommandLinks = 0x0010;
+    public const int TdfShowMarqueeProgressBar = 0x0400;
+    public const int TdfCallbackTimer = 0x0800;
     public const int TdcbfCancelButton = 0x0008;
     public const int TdcbfCloseButton = 0x0020;
     public const int TdnCreated = 0;
     public const int TdnNavigated = 1;
     public const int TdnButtonClicked = 2;
+    public const int TdnTimer = 4;
     public const int TdnRadioButtonClicked = 6;
     public const int TdnVerificationClicked = 8;
     public const uint TdmNavigatePage = 0x0400 + 101;
+    public const uint TdmSetProgressBarMarquee = 0x0400 + 107;
     public const uint TdmSetButtonElevationRequiredState = 0x0400 + 115;
     public const int SFalse = 1;
 

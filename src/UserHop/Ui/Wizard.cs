@@ -31,6 +31,10 @@ internal sealed class WizardPage
 
     public string? Footer { get; init; }
 
+    // Work that would freeze the window, such as a network request: the page shows a progress bar until
+    // the task's page replaces it. Cancel still goes Back; the task's page is then dropped.
+    public Task<WizardPage>? Pending { get; init; }
+
     public int CommonButtons { get; init; } = TdcbfCancelButton;
 
     // Where Cancel, Close, OK, Esc and the title bar's X lead; null closes the window.
@@ -145,6 +149,19 @@ internal sealed unsafe class Wizard : IDisposable
                     }
                 }
 
+                if (_page.Pending is not null)
+                {
+                    _ = SendMessage(window, TdmSetProgressBarMarquee, 1, 0);
+                }
+
+                return 0;
+
+            case TdnTimer when _page.Pending is { IsCompleted: true } pending:
+                var page = _page;
+                _page = pending.IsCompletedSuccessfully
+                    ? pending.Result
+                    : new WizardPage { Icon = TdErrorIcon, Instruction = "UserHop couldn't do that", Content = pending.Exception?.InnerException?.Message, CommonButtons = TdcbfOkButton, Back = page.Back };
+                _ = SendMessage(window, TdmNavigatePage, 0, (nint)Build(_page));
                 return 0;
 
             case TdnRadioButtonClicked:
@@ -221,7 +238,8 @@ internal sealed unsafe class Wizard : IDisposable
         *config = new TaskDialogConfig
         {
             Size = (uint)sizeof(TaskDialogConfig),
-            Flags = TdfAllowDialogCancellation | (page.CommandLinks ? TdfUseCommandLinks : 0) | (useAppIcon ? TdfUseHiconMain : 0),
+            Flags = TdfAllowDialogCancellation | (page.CommandLinks ? TdfUseCommandLinks : 0) | (useAppIcon ? TdfUseHiconMain : 0)
+                | (page.Pending is null ? 0 : TdfShowMarqueeProgressBar | TdfCallbackTimer),
             CommonButtons = page.CommonButtons,
             WindowTitle = Text("UserHop"),
             MainIcon = page.Icon ?? (useAppIcon ? _icon : 0),

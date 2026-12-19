@@ -122,7 +122,15 @@ internal static class SetupWindow
         };
     }
 
-    private static WizardPage CheckForUpdates(HopConfig config)
+    private static WizardPage CheckForUpdates(HopConfig config) => new()
+    {
+        Instruction = "Checking for updates",
+        Content = "Asking GitHub for the latest version of UserHop.",
+        Pending = Task.Run(() => UpdateResult(config)),
+        Back = () => Manage(config),
+    };
+
+    private static WizardPage UpdateResult(HopConfig config)
     {
         UpdateStatus update;
         try
@@ -141,22 +149,9 @@ internal static class SetupWindow
             };
         }
 
-        return update.IsNewer
-            ? new WizardPage
-            {
-                Instruction = $"UserHop {AppVersion.Format(update.Latest)} is out",
-                Content = $"You have {AppVersion.Text}. Download the new version, open it and choose Update. Hops, shortcuts and saved passwords are kept.",
-                Buttons =
-                [
-                    new("Open the download page", choice =>
-                    {
-                        _ = Process.Start(new ProcessStartInfo(update.PageUrl) { UseShellExecute = true });
-                        return null;
-                    }),
-                ],
-                Back = () => Manage(config),
-            }
-            : new WizardPage
+        if (!update.IsNewer)
+        {
+            return new WizardPage
             {
                 Icon = TdInformationIcon,
                 Instruction = "UserHop is up to date",
@@ -164,6 +159,29 @@ internal static class SetupWindow
                 CommonButtons = TdcbfOkButton,
                 Back = () => Manage(config),
             };
+        }
+
+        // Run as administrator, the browser would start as administrator too.
+        var elevated = Account.IsCurrentProcessElevated;
+        return new WizardPage
+        {
+            Instruction = $"UserHop {AppVersion.Format(update.Latest)} is out",
+            Content = elevated
+                ? $"You have {AppVersion.Text}. Download the new version from {update.PageUrl}, open it and choose Update. Hops, shortcuts and saved passwords are kept."
+                : $"You have {AppVersion.Text}. Download the new version, open it and choose Update. Hops, shortcuts and saved passwords are kept.",
+            Buttons = elevated
+                ? []
+                :
+                [
+                    new("Open the download page", choice =>
+                    {
+                        _ = Process.Start(new ProcessStartInfo(update.PageUrl) { UseShellExecute = true });
+                        return null;
+                    }),
+                ],
+            CommonButtons = elevated ? TdcbfOkButton : TdcbfCancelButton,
+            Back = () => Manage(config),
+        };
     }
 
     private static WizardPage ChooseTarget(HopConfig config, Func<WizardPage> back)

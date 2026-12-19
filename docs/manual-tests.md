@@ -69,7 +69,6 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 31. Manage > Uninstall UserHop asks for approval, then reports the folder is deleted at the next restart.
 32. With the window open in another account, Update from a newer downloaded copy succeeds; `C:\Program Files\UserHop` holds a `*.old` file until the next restart. A copy with a lower version offers only "Open the installed UserHop", and `userhop install` from it refuses.
 33. Settings > Apps lists UserHop with its version, publisher and a link to the repo. Its Uninstall opens the window's uninstall confirmation.
-44. Manage > Check for updates says UserHop is up to date. With an older build installed (or with a newer release published), it names the newer version, and "Open the download page" opens its release page in the browser. With the network off, it says it couldn't reach GitHub. `userhop update` prints the same.
 
 ## One-time switches
 
@@ -92,3 +91,7 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 
 42. On a PC without UserHop, as admin A in a normal terminal, with the downloaded exe saved as `UserHop.exe`: `UserHop.exe add B` asks for administrator approval, then B's password, and says it's saved. `UserHop.exe to B` then asks only for approval and switches; from an administrator terminal it asks nothing. `UserHop.exe to B --save` saves the password it switched with. `UserHop.exe forget B` deletes the password, and with none left there's no `HKLM\SOFTWARE\UserHop`. From standard account C, `add` and `to --save` are refused after the approval.
 43. With a saved password Windows rejects (change B's password), `UserHop.exe to B` asks for the current one, switches and saves it.
+
+## Updates
+
+44. Manage > Check for updates shows a progress bar while it asks GitHub (Cancel goes back), then says UserHop is up to date. With an older build installed (or with a newer release published), it names the newer version, and "Open the download page" opens its release page in the browser. With the network off, it says it couldn't reach GitHub. `userhop update` prints the same. With the window run as administrator, the newer-version page shows the link instead of opening the browser.

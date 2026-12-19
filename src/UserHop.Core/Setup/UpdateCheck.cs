@@ -49,7 +49,7 @@ internal static partial class UpdateCheck
                 reader.Skip();
             }
         }
-        catch (Exception e) when (e is JsonException or OverflowException)
+        catch (Exception e) when (e is JsonException or OverflowException or FormatException)
         {
             // Not a release, or a version too large to be one.
         }
@@ -138,6 +138,6 @@ internal static partial class UpdateCheck
         _ => $"Couldn't reach GitHub (WinHTTP error {error}).",
     });
 
-    [GeneratedRegex(@"^v(\d+)\.(\d+)\.(\d+)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^v([0-9]+)\.([0-9]+)\.([0-9]+)\z", RegexOptions.CultureInvariant)]
     private static partial Regex TagPattern();
 }
