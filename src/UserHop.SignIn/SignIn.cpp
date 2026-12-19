@@ -1,8 +1,8 @@
 // UserHop's credential provider, loaded by LogonUI. When the UserHop worker sends the console to the sign-in
 // screen to sign an account in, it offers that account's credentials once, over a named pipe that only SYSTEM
 // can open. The worker names the pipe, and itself, in a key that only administrators and SYSTEM can change.
-// This provider takes the credentials and signs in at once. Without such a request it offers nothing, and the sign-in screen is unchanged. Any failure counts as no
-// request: a fault here would break every sign-in.
+// This provider takes the credentials and signs in at once. Without such a request it offers nothing, and the
+// sign-in screen is unchanged. Any failure counts as no request: a fault here would break every sign-in.
 #define WIN32_NO_STATUS
 #include <windows.h>
 #undef WIN32_NO_STATUS
