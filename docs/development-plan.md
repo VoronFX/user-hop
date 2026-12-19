@@ -64,7 +64,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 - **Task access:** only the caller (plus Administrators and SYSTEM) can see and run their task.
 - **Worker input:** strictly parsed arguments: the request, and for SYSTEM tasks the caller's SID fixed when the task was created; canonical SIDs only.
 - **Passwords:** only passwords that `LogonUser` accepts are stored. At most three attempts per prompt, so a stuck prompt can't lock the account out. Passwords never appear on a command line or in logs, and buffers are wiped after use.
-- **What a malicious program running as the user can do:** trigger a hop or a password prompt (a nuisance). It can't read saved passwords.
+- **What a malicious program running as the user can do:** trigger a hop or a password prompt (a nuisance). It can't read saved passwords. It can change the user's hooks, so hops from an administrator terminal skip them.
 - **Without installing:** an administrator can save passwords for switching as administrator. Only a process they elevated, running as the account signed in to the session, reads or writes them; nothing stays elevated between uses. A program running as the user could replace the downloaded exe before the next approved elevation, which is why installing stays the recommendation for daily use.
 
 ## 5. Speed

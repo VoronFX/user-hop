@@ -230,14 +230,29 @@ try {
         Assert-Events $since 1005
     }
 
-    Invoke-SwitchTest 'hooks run around an unelevated hop, without administrator rights' {
+    # Any program running as the user can change the hooks, so a hop from an administrator terminal skips them.
+    Invoke-SwitchTest 'hooks run around an unelevated hop, without administrator rights, and not from an administrator terminal' {
         Assert-ExitCode (Invoke-Unelevated @('hook', 'prehop', "whoami /groups > `"$($hookFiles[0])`"")) 0
         Assert-ExitCode (Invoke-Unelevated @('hook', 'posthop', "echo post> `"$($hookFiles[1])`"", '--to', $Target)) 0
-        Assert-ExitCode (Invoke-AsUser "& '$script:InstalledApp' hop $targetSid") 0
-        Assert-Switched
-        Assert-True (Test-Path $hookFiles[1]) 'the PostHop command for this target to run'
-        Assert-True ((Get-Content $hookFiles[0] -Raw) -match 'S-1-16-8192') 'the PreHop command to run without administrator rights (Medium integrity)'
-        Assert-ExitCode (Invoke-Unelevated @('hook', 'prehop', 'none')) 0
+        try {
+            Assert-ExitCode (Invoke-AsUser "& '$script:InstalledApp' hop $targetSid") 0
+            Assert-Switched
+            Assert-True (Test-Path $hookFiles[1]) 'the PostHop command for this target to run'
+            Assert-True ((Get-Content $hookFiles[0] -Raw) -match 'S-1-16-8192') 'the PreHop command to run without administrator rights (Medium integrity)'
+
+            if (Test-UacElevated) {
+                Remove-Item $hookFiles -ErrorAction SilentlyContinue
+                Wait-TaskIdle
+                Assert-ExitCode (Invoke-Cli @('to', $Target)) 0
+                Assert-Switched
+                Start-Sleep -Seconds 2
+                Assert-True (-not (Test-Path $hookFiles[0]) -and -not (Test-Path $hookFiles[1])) 'no hook run from the administrator terminal'
+            }
+        }
+        finally {
+            $null = Invoke-Unelevated @('hook', 'prehop', 'none')
+            $null = Invoke-Unelevated @('hook', 'posthop', 'none', '--to', $Target)
+        }
     }
 
     Invoke-SwitchTest 'the setup window switches in one click' {
