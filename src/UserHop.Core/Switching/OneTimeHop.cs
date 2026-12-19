@@ -147,7 +147,12 @@ internal static class OneTimeHop
     {
         if (given is not null)
         {
-            ThrowIfRejected(target, Credentials.Validate(target, given));
+            var error = Credentials.Validate(target, given);
+            if (error != 0)
+            {
+                throw SavedPasswords.NotAccepted(target, error);
+            }
+
             if (save)
             {
                 SavedPasswords.Save(owner!, target, given);
@@ -169,7 +174,7 @@ internal static class OneTimeHop
 
                 if (error != ErrorLogonFailure)
                 {
-                    ThrowIfRejected(target, error);
+                    throw SavedPasswords.NotAccepted(target, error);
                 }
 
                 AuditLog.Warning(AuditEvent.PasswordRejected, $"Windows rejected the saved password of {target.QualifiedName}.");
@@ -177,7 +182,9 @@ internal static class OneTimeHop
             }
         }
 
-        using var asked = PromptAccepted(target, rejected, saveFor: (rejected && SavedPasswords.CanSave(owner!)) || save ? owner : null);
+        var message = rejected ? $"Windows rejected the saved password of {target}; it may have changed. Enter the current password to sign them in."
+            : $"Enter the password of {target} to sign them in.";
+        using var asked = SavedPasswords.PromptAccepted(target, message, saveFor: (rejected && SavedPasswords.CanSave(owner!)) || save ? owner : null);
         return asked is null ? OneTimeResult.Cancelled : SignInWith(asked);
 
         OneTimeResult SignInWith(SecretBuffer password)
@@ -185,49 +192,6 @@ internal static class OneTimeHop
             timer.Mark("password");
             return AutoSignIn.SignIn(approver, target, Sessions.CurrentSessionId, reason, password, timer) ? OneTimeResult.SignedIn : OneTimeResult.SignInScreen;
         }
-    }
-
-    private static void ThrowIfRejected(Account target, int error)
-    {
-        if (error != 0)
-        {
-            throw new UserHopException($"Windows didn't accept the password of {target}: {new Win32Exception(error).Message}");
-        }
-    }
-
-    // A password Windows accepts, saved for saveFor; null if cancelled. Attempts are capped against lockout.
-    private static SecretBuffer? PromptAccepted(Account target, bool rejected, Account? saveFor)
-    {
-        var message = rejected ? $"Windows rejected the saved password of {target}; it may have changed. Enter the current password to sign them in."
-            : $"Enter the password of {target} to sign them in.";
-        var error = 0;
-        for (var attempt = 0; attempt < Credentials.MaxAttempts; attempt++)
-        {
-            var password = PasswordPrompt.Show(message, target.QualifiedName, error);
-            if (password is null)
-            {
-                return null;
-            }
-
-            error = password.Length == 0 ? ErrorLogonFailure : Credentials.Validate(target, password);
-            if (error == 0)
-            {
-                if (saveFor is not null)
-                {
-                    SavedPasswords.Save(saveFor, target, password);
-                }
-
-                return password;
-            }
-
-            password.Dispose();
-            if (error != ErrorLogonFailure)
-            {
-                ThrowIfRejected(target, error);
-            }
-        }
-
-        throw new UserHopException($"The password of {target} was rejected {Credentials.MaxAttempts} times. Try again later.");
     }
 
     // Returns the last Win32 error, or null if cancelled. Saves the password that switched for saveFor.

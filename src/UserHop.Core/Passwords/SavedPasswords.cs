@@ -73,8 +73,7 @@ internal static class SavedPasswords
         return true;
     }
 
-    // Asks until Windows accepts the password, then saves it. Returns false if cancelled. Attempts are
-    // capped so a stuck prompt can't push the account into lockout.
+    // Asks until Windows accepts the password, then saves it. Returns false if cancelled.
     public static bool PromptAndSave(Account owner, Account target)
     {
         if (!CanSave(owner))
@@ -82,33 +81,46 @@ internal static class SavedPasswords
             throw new UserHopException($"Your hops run as SYSTEM, which keeps its own copy of each password. Use 'userhop password {target.Name}' instead.");
         }
 
+        using var password = PromptAccepted(
+            target, $"Enter the password of {target}. UserHop saves it encrypted for {owner}, so switching as administrator won't ask for it.", owner);
+        return password is not null;
+    }
+
+    // Asks until Windows accepts the password, which is saved for saveFor; null if cancelled. Attempts are capped
+    // so a stuck prompt can't push the account into lockout.
+    public static SecretBuffer? PromptAccepted(Account target, string message, Account? saveFor)
+    {
         var previousError = 0;
         for (var attempt = 0; attempt < Credentials.MaxAttempts; attempt++)
         {
-            using var password = PasswordPrompt.Show(
-                $"Enter the password of {target}. UserHop saves it encrypted for {owner}, so switching as administrator won't ask for it.",
-                target.QualifiedName,
-                previousError);
+            var password = PasswordPrompt.Show(message, target.QualifiedName, previousError);
             if (password is null)
             {
-                return false;
+                return null;
             }
 
             previousError = password.Length == 0 ? ErrorLogonFailure : Credentials.Validate(target, password);
             if (previousError == 0)
             {
-                Save(owner, target, password);
-                return true;
+                if (saveFor is not null)
+                {
+                    Save(saveFor, target, password);
+                }
+
+                return password;
             }
 
-            var rejection = new Win32Exception(previousError).Message;
-            AuditLog.Warning(AuditEvent.PasswordRejected, $"A password entered for {target.QualifiedName} was rejected: {rejection}");
+            password.Dispose();
+            AuditLog.Warning(AuditEvent.PasswordRejected, $"A password entered for {target.QualifiedName} was rejected: {new Win32Exception(previousError).Message}");
             if (previousError != ErrorLogonFailure)
             {
-                throw new UserHopException($"Windows didn't accept the password of {target}: {rejection}");
+                throw NotAccepted(target, previousError);
             }
         }
 
         throw new UserHopException($"The password of {target} was rejected {Credentials.MaxAttempts} times. Try again later.");
     }
+
+    public static UserHopException NotAccepted(Account target, int error) =>
+        new($"Windows didn't accept the password of {target}: {new Win32Exception(error).Message}");
 }
