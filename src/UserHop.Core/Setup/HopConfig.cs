@@ -21,6 +21,8 @@ internal sealed record HopConfig(string InstallDirectory)
 
     public string WindowedCopyPath => Path.Combine(InstallDirectory, WindowedCopyFileName);
 
+    public string SignInProviderPath => Path.Combine(InstallDirectory, AutoSignIn.ProviderFileName);
+
     // What shortcuts, the jump list and the tasks run: the windowed copy where install added one.
     public string WorkerPath => File.Exists(WindowedCopyPath) ? WindowedCopyPath : ProgramPath;
 

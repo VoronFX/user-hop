@@ -34,6 +34,11 @@
     <EmbeddedResource Include="$(EmbeddedWindowedCopy)" LogicalName="UserHopW.exe.deflate" />
   </ItemGroup>
 
+  <!-- UserHopSignIn.dll, the credential provider for automatic sign-in, built by build/build-signin.ps1. -->
+  <ItemGroup Condition="'$(EmbeddedSignInProvider)' != ''">
+    <EmbeddedResource Include="$(EmbeddedSignInProvider)" LogicalName="UserHopSignIn.dll.deflate" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="UserHop.Tests" />
   </ItemGroup>

@@ -7,7 +7,7 @@ internal static class Installer
     // Set by the integration tests to install the windowed copy on Windows that doesn't need it.
     private const string TestWindowedCopyVariable = "USERHOP_TEST_WINDOWED_COPY";
 
-    private static readonly string[] s_files = [HopConfig.ProgramFileName, HopConfig.WindowedCopyFileName];
+    private static readonly string[] s_files = [HopConfig.ProgramFileName, HopConfig.WindowedCopyFileName, AutoSignIn.ProviderFileName];
 
     public static InstallKind Classify() =>
         AppVersion.Classify(AppVersion.Current, HopConfig.Load() is null ? null : UninstallEntry.ReadInstalledVersion());
@@ -112,6 +112,17 @@ internal static class Installer
             Replace(config.WindowedCopyPath, destination =>
             {
                 using var input = source.OpenWindowedCopy!();
+                using var output = File.Create(destination);
+                input.CopyTo(output);
+            });
+        }
+
+        // LogonUI may have the DLL loaded; Replace moves it aside like a running exe.
+        if (source.OpenSignInProvider is not null)
+        {
+            Replace(config.SignInProviderPath, destination =>
+            {
+                using var input = source.OpenSignInProvider();
                 using var output = File.Create(destination);
                 input.CopyTo(output);
             });

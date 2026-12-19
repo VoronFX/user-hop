@@ -90,6 +90,7 @@ try {
         Assert-ExitCode (Invoke-Cli @('install')) 0
         foreach ($file in @($script:InstalledProgram, $script:InstalledApp) | Select-Object -Unique) { Assert-True (Test-Path $file) "$file" }
         if (-not $script:WindowedCopy) { Assert-True (-not (Test-Path (Join-Path $script:InstallDirectory 'UserHopW.exe'))) 'no windowed copy on this Windows' }
+        Assert-True (Test-Path (Join-Path $script:InstallDirectory 'UserHopSignIn.dll')) 'UserHopSignIn.dll'
         Assert-Equal $script:InstallDirectory (Get-ItemProperty 'HKLM:\SOFTWARE\UserHop').InstallDirectory 'InstallDirectory'
         $secrets = (Get-Acl 'HKLM:\SOFTWARE\UserHop\Secrets').Sddl
         Assert-True ($secrets -match 'D:PA?I?\(A;CI;KA;;;SY\)\(A;CI;KA;;;BA\)$') "Secrets readable only by SYSTEM and Administrators, got $secrets"
@@ -330,6 +331,7 @@ try {
         $path = (Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
         Assert-True (-not ($path.Split(';') -contains $script:InstallDirectory)) 'the install folder gone from Path'
         Assert-True (-not (Test-Path $script:InstalledApp)) 'UserHop.exe to be gone'
+        Assert-True (-not (Test-Path (Join-Path $script:InstallDirectory 'UserHopSignIn.dll'))) 'UserHopSignIn.dll to be gone'
     }
 
     Invoke-Test 'uninstall again finishes' {
