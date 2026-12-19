@@ -372,6 +372,8 @@ try {
             Restore-Console
             Assert-True $away "this account to leave the screen for the sign-in screen ($kind task)"
             Assert-Events $since 1001
+            $selected = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI').LastLoggedOnUserSID
+            Assert-Equal $signedOut.Sid $selected "the sign-in screen's selected account ($kind task)"
         }
 
         Assert-True (-not (Test-Path $hookFiles[1])) "the PostHop command for $Target not to run on another hop"

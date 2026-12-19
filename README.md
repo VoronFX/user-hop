@@ -11,7 +11,7 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
 - **Switch from anywhere:** a "Switch to *name*" shortcut in Start (optionally on the desktop), with that account's picture as its icon. Pin it and give it a hotkey. Right-click the pinned UserHop app for a "Switch to" list, or a pinned "Switch to" shortcut for the other hops and the UserHop window.
 - **Any account that knows a password can hop.** Knowing the other account's password is the permission. Standard (non-admin) accounts can hop too, after an admin approves it once.
 - **Over Remote Desktop:** a hop moves the other account's session, unlocked, into your Remote Desktop window.
-- **Signed-out accounts:** a hop shows the sign-in screen.
+- **Signed-out accounts:** a hop shows the sign-in screen with that account selected, ready for its password or PIN.
 - **One file:** a single NativeAOT `UserHop.exe` of about 5 MB that works installed or straight from Downloads. No .NET runtime, no service.
 - **Hooks:** run your own command before or after a hop, for example to pause music.
 

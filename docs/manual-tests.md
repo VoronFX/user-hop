@@ -38,7 +38,7 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 9. As C, hop to A with the shortcut: no prompt, the switch is made by SYSTEM. Event 1000 names C as the caller.
 10. Change B's password, then hop from A: the prompt says the saved password was rejected; the new one switches. Events: 1004, 1003, 1000.
 11. Change A's password, then hop from C (SYSTEM task): C doesn't land on A's desktop with the old password; the prompt says it was rejected and appears on C's screen, and the new one switches. Events: 1004, 1003, 1000.
-12. Sign B out, then hop from A to B: the screen goes to the sign-in screen. Event 1001. Repeat from C's SYSTEM task.
+12. Sign B out, then hop from A to B: the screen goes to the sign-in screen with B selected. Event 1001. Repeat from C's SYSTEM task.
 13. With the network off, run `userhop password B` as A for a Microsoft-account B: the password is accepted and stored.
 14. As A: `userhop remove C`. The shortcut and icon are gone, the saved password is deleted (event 1007), and `userhop status` (elevated) no longer lists C.
 15. Rename B in Computer Management. `userhop status` as A lists the hop under B's new name with its shortcut; the setup window's "Put a shortcut on the desktop" or `userhop hotkey` renames the shortcut file instead of adding a second one.

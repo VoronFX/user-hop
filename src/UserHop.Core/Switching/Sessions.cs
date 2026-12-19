@@ -83,6 +83,7 @@ internal static class Sessions
             throw new UserHopException($"{target} {reason}. Connect as {target} with Remote Desktop instead.");
         }
 
+        SignInScreen.Preselect(target);
         DisconnectConsole();
     }
 
