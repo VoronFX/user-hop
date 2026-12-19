@@ -119,19 +119,22 @@ try {
         }
     }
 
-    Invoke-SwitchTest 'without installing, to --save switches and saves the password' {
-        try {
-            $started = Start-Cli @('hop', $Target, '--save')
-            Submit-PasswordPrompt -From Admin -Expect 'switches and saves'
-            Assert-Switched
-            Assert-ExitCode (Complete-Program $started) 0
-            Assert-True (Test-SavedPassword) 'a saved password'
-        }
-        finally { $null = Invoke-Cli @('forget', $Target) }
+    # Leaves the password saved, for installing over it.
+    Invoke-SwitchTest 'without installing, to --save switches and saves the password' -Setup {
+        $started = Start-Cli @('hop', $Target, '--save')
+        Submit-PasswordPrompt -From Admin -Expect 'switches and saves'
+        Assert-Switched
+        Assert-ExitCode (Complete-Program $started) 0
+        Assert-True (Test-SavedPassword) 'a saved password'
     }
 
     Install-UserHopForTests
     Set-TaskKind 'user'
+
+    Invoke-SwitchTest 'installing keeps a password saved without installing, and its settings stay readable without administrator rights' {
+        Assert-True (Test-SavedPassword) 'the password saved before installing'
+        Assert-Output (Invoke-Unelevated @('status')) 'is installed in'
+    }
 
     Invoke-SwitchTest 'add saves the password after Windows accepts it' -Setup {
         $since = Get-Date

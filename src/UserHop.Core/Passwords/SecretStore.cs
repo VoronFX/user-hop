@@ -19,6 +19,9 @@ internal static unsafe class SecretStore
 
     public static void EnsureCreated()
     {
+        // The parent first, with the access it inherits: created on the way to Secrets, it would get
+        // Secrets' access, and users couldn't read UserHop's settings in it.
+        Registry.LocalMachine.CreateSubKey(HopConfig.KeyPath).Dispose();
         var security = new RegistrySecurity();
         security.SetSecurityDescriptorSddlForm(Sddl);
         using var key = Registry.LocalMachine.CreateSubKey(KeyPath, RegistryKeyPermissionCheck.ReadWriteSubTree, security);
