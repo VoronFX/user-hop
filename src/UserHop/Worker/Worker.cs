@@ -136,30 +136,13 @@ internal static class Worker
 
         var sessionId = targetSession!.Value;
 
-        var password = ReadStored(caller, target);
+        // As SYSTEM, WTSConnectSession doesn't check the password at all, so a saved password that has since
+        // changed must be caught here, or changing it wouldn't stop the hop.
+        var password = runningAsSystem
+            ? AcceptedPassword(ui, caller, target)
+            : ReadStored(caller, target) ?? PromptAndStore(ui, caller, target, PasswordReason.Missing);
         try
         {
-            // As SYSTEM, WTSConnectSession doesn't check the password at all, so a saved password that
-            // has since changed must be caught here, or changing it wouldn't stop the hop.
-            if (password is not null && runningAsSystem)
-            {
-                var error = Credentials.Validate(target, password);
-                if (error == ErrorLogonFailure)
-                {
-                    password.Dispose();
-                    password = RetryRejected(ui, caller, target);
-                    if (password is null)
-                    {
-                        return;
-                    }
-                }
-                else if (error != 0)
-                {
-                    throw Failure(caller, target, error);
-                }
-            }
-
-            password ??= PromptAndStore(ui, caller, target, PasswordReason.Missing);
             timer.Mark("password");
             if (password is null)
             {
@@ -218,6 +201,25 @@ internal static class Worker
         }
 
         return asSystem;
+    }
+
+    // The saved password, checked with Windows, or one asked for; null if cancelled.
+    private static SecretBuffer? AcceptedPassword(IWorkerUi ui, Account caller, Account target)
+    {
+        var password = ReadStored(caller, target);
+        if (password is null)
+        {
+            return PromptAndStore(ui, caller, target, PasswordReason.Missing);
+        }
+
+        var error = Credentials.Validate(target, password);
+        if (error == 0)
+        {
+            return password;
+        }
+
+        password.Dispose();
+        return error == ErrorLogonFailure ? RetryRejected(ui, caller, target) : throw Failure(caller, target, error);
     }
 
     private static SecretBuffer? RetryRejected(IWorkerUi ui, Account caller, Account target)
