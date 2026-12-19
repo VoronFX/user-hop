@@ -5,8 +5,7 @@ One-click switch between Windows user accounts, no password prompt.
 Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the other account's password once, then switches straight to that account's desktop from a Start menu shortcut, a hotkey or the taskbar. There's no UAC prompt and no background service.
 
 <p align="center">
-  <img src="docs/images/taskbar.png" height="240" alt="&quot;Switch to Work&quot; and &quot;Switch to Kids&quot; pinned to the taskbar with each account's picture, and the pinned UserHop's right-click list with the same two switches">
-  <img src="docs/images/shortcuts.png" height="240" alt="Desktop shortcuts &quot;Switch to Kids&quot; and &quot;Switch to Work&quot;, each with that account's picture">
+  <img src="docs/images/switching.png" width="500" alt="&quot;Switch to Cat&quot;, &quot;Switch to Kids&quot; and &quot;Switch to Work&quot; shortcuts on the desktop and pinned to the taskbar, each with that account's picture, and the pinned UserHop's right-click list with the same three switches">
 </p>
 
 - **Switch from anywhere:** a "Switch to *name*" shortcut in Start (optionally on the desktop), with that account's picture as its icon. Pin it and give it a hotkey. Right-click the pinned UserHop app for a "Switch to" list, or a pinned "Switch to" shortcut for the other hops and the UserHop window.
