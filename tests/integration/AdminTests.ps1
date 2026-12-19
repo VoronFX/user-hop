@@ -18,7 +18,9 @@ if (Test-UserHopInstalled) { Remove-TestFolders; throw 'UserHop is installed on 
 New-Item -Force $script:InstallMarker | Out-Null
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$pathBefore = (Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
+$environmentBefore = Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+$pathBefore = $environmentBefore.GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
+$pathKindBefore = $environmentBefore.GetValueKind('Path')
 $accounts = @('UhTestB', 'UhTestR', 'UhTestR2', 'UhTestD', 'UhTestC')
 $testSids = New-Object System.Collections.Generic.List[string]
 
@@ -150,7 +152,7 @@ try {
         Assert-ExitCode (Invoke-Cli @('install', '--add-to-path')) 0
         Assert-ExitCode (Invoke-Cli @('install', '--add-to-path')) 0
         $key = Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
-        Assert-Equal 'ExpandString' $key.GetValueKind('Path') 'Path value kind'
+        Assert-Equal $pathKindBefore $key.GetValueKind('Path') 'Path value kind'
         $entries = $key.GetValue('Path', $null, 'DoNotExpandEnvironmentNames').Split(';')
         Assert-Equal 1 @($entries | Where-Object { $_ -eq $script:InstallDirectory }).Count 'entries for the install folder'
         foreach ($entry in $pathBefore.Split(';') | Where-Object { $_ }) { Assert-True ($entries -contains $entry) "Path to keep '$entry'" }
@@ -162,13 +164,15 @@ try {
         Assert-True $task "the task \UserHop\$me"
         # Task Scheduler stores GRGX as 0x1200a9 and adds a read entry for the principal.
         $sddl = $task.GetSecurityDescriptor(4)
+        # SDDL writes some accounts as an alias, such as LA for the built-in Administrator.
+        $meInSddl = (New-Object Security.AccessControl.RawSecurityDescriptor "O:$me").GetSddlForm('Owner').Substring(2)
         foreach ($ace in [regex]::Matches($sddl, '\(A;[^;]*;([^;]+);;;([^)]+)\)')) {
             $rights, $sid = $ace.Groups[1].Value, $ace.Groups[2].Value
-            $allowed = if ($sid -in 'BA', 'SY') { 'FA' } elseif ($sid -eq $me) { 'GRGX', '0x1200a9', 'FR' } else { @() }
+            $allowed = if ($sid -in 'BA', 'SY') { 'FA' } elseif ($sid -eq $meInSddl) { 'GRGX', '0x1200a9', 'FR' } else { @() }
             Assert-True ($rights -in $allowed) "only read and run rights for $me and full rights for admins and SYSTEM, got $sddl"
         }
 
-        Assert-True ($sddl -match '\(A;;FA;;;BA\)' -and $sddl -match '\(A;;FA;;;SY\)' -and $sddl -match [regex]::Escape($me)) "entries for admins, SYSTEM and $me, got $sddl"
+        Assert-True ($sddl -match '\(A;;FA;;;BA\)' -and $sddl -match '\(A;;FA;;;SY\)' -and $sddl -match ";;;$([regex]::Escape($meInSddl))\)") "entries for admins, SYSTEM and $me, got $sddl"
         $xml = [xml]$task.Xml
         Assert-Equal $script:InstalledApp $xml.Task.Actions.Exec.Command 'task command'
         Assert-Equal 'worker $(Arg0)' $xml.Task.Actions.Exec.Arguments 'task arguments'
