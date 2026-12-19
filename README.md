@@ -88,6 +88,8 @@ A hop starts your task, which connects the other account's session to your scree
 - The installed files are in Program Files, where only administrators can write. The native build doesn't load code from .NET environment variables, which any program running as you could set.
 - Over Remote Desktop, a hop can bring in an account that isn't allowed to connect remotely: Windows doesn't check Remote Desktop Users when a session moves. The hop still needs that account's password.
 - Hops are logged in the Application event log under the "UserHop" source.
+- UserHop doesn't connect to the internet and sends nothing anywhere: no telemetry, no update checks.
+- To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Uninstall
 
