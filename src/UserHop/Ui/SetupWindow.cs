@@ -84,12 +84,7 @@ internal static class SetupWindow
             return null;
         })).ToList();
         buttons.Add(new("Add a hop\nEnter another account's password once; switching there won't ask again", _ => ChooseTarget(config)));
-        if (HopRecords.List().Count > 0)
-        {
-            buttons.Add(new("Change or remove a hop", _ => ChooseHop(config)));
-        }
-
-        buttons.Add(new("Uninstall UserHop\nRemove it for every account on this PC", _ => ConfirmUninstall(config, back: () => Home(config)), NeedsElevation: true));
+        buttons.Add(new(HopRecords.List().Count > 0 ? "More\nChange or remove a hop, uninstall" : "More\nUninstall", _ => More(config)));
         return new WizardPage
         {
             Instruction = hops.Count == 0 ? "Set up your first hop" : "Switch to another account",
@@ -98,6 +93,24 @@ internal static class SetupWindow
             Buttons = buttons,
             CommonButtons = TdcbfCloseButton,
             Footer = $"UserHop {AppVersion.Text}, installed in {config.InstallDirectory}. In a terminal, 'userhop help' lists every command.",
+        };
+    }
+
+    private static WizardPage More(HopConfig config)
+    {
+        var buttons = new List<WizardButton>();
+        if (HopRecords.List().Count > 0)
+        {
+            buttons.Add(new("Change or remove a hop", _ => ChooseHop(config)));
+        }
+
+        buttons.Add(new("Uninstall UserHop\nRemove it for every account on this PC", _ => ConfirmUninstall(config, back: () => More(config)), NeedsElevation: true));
+        return new WizardPage
+        {
+            Instruction = "More",
+            CommandLinks = true,
+            Buttons = buttons,
+            Back = () => Home(config),
         };
     }
 
@@ -170,7 +183,7 @@ internal static class SetupWindow
             .. HopRecords.ListDeleted().Select(target => new WizardButton(
                 $"Deleted account\n{target}", _ => ConfirmRemove(config, target, "the deleted account", back: () => ChooseHop(config)))),
         ],
-        Back = () => Home(config),
+        Back = () => More(config),
     };
 
     private static WizardPage Change(HopConfig config, Account target)

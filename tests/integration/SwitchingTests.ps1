@@ -420,7 +420,8 @@ try {
 
         $window = Start-AsUser $script:InstalledApp
         try {
-            Invoke-Button (Wait-Page $isUserHop 'Change or remove') 'Change or remove'
+            Invoke-Button (Wait-Page $isUserHop 'Add a hop') 'More'
+            Invoke-Button (Wait-Page $isUserHop 'Uninstall UserHop') 'Change or remove'
             Invoke-Button (Wait-Page $isUserHop 'Which hop') $Target
             Invoke-Button (Wait-Page $isUserHop "Your hop to $([regex]::Escape($Target))") 'Remove this hop'
             Invoke-Button (Wait-Page $isUserHop 'Remove the hop to') 'Remove'

@@ -98,7 +98,7 @@ A hop starts your task, which connects the other account's session to your scree
 
 ## Uninstall
 
-Settings > Apps > UserHop > **Uninstall**, or **Uninstall UserHop…** in the UserHop window, or `userhop uninstall` as administrator. This removes every account's tasks and saved passwords. Uninstalling from Settings or the window also removes your own hop shortcuts; other accounts, and `userhop uninstall`, leave them in Start > UserHop to delete by hand. Unpin UserHop from the taskbar too; its jump list keeps your hops until then.
+Settings > Apps > UserHop > **Uninstall**, or **More** > **Uninstall UserHop** in the UserHop window, or `userhop uninstall` as administrator. This removes every account's tasks and saved passwords. Uninstalling from Settings or the window also removes your own hop shortcuts; other accounts, and `userhop uninstall`, leave them in Start > UserHop to delete by hand. Unpin UserHop from the taskbar too; its jump list keeps your hops until then.
 
 ## Build from source
 

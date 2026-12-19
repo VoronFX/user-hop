@@ -65,8 +65,8 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 27. On a PC without UserHop, open the downloaded `UserHop-<version>-win-x64.exe`: "Install UserHop?" with the PATH checkbox. Install asks for administrator approval, then opens the installed UserHop. "UserHop" is in Start for every account.
 28. The downloaded copy, opened while UserHop is installed, it offers "Reinstall" for the same version, "Update" for a newer one, and "Open the installed UserHop".
 29. As A in the installed UserHop: Add a hop lists the other enabled accounts, without A and existing hops. Pick B, tick the desktop checkbox, Set up, Enter the password: both shortcuts exist and the hop works. A standard account's first hop shows the shield and asks an administrator.
-30. The main page switches to B in one click. Change or remove a hop: change the password, add a desktop shortcut, remove the hop. Cancel and Esc go back a page; on the main page they close the window.
-31. Uninstall from the window asks for approval, then reports the folder is deleted at the next restart.
+30. The main page switches to B in one click. More > Change or remove a hop: change the password, add a desktop shortcut, remove the hop. Cancel and Esc go back a page; on the main page they close the window.
+31. More > Uninstall UserHop asks for approval, then reports the folder is deleted at the next restart.
 32. With the window open in another account, Update from a newer downloaded copy succeeds; `C:\Program Files\UserHop` holds a `*.old` file until the next restart. A copy with a lower version offers only "Open the installed UserHop", and `userhop install` from it refuses.
 33. Settings > Apps lists UserHop with its version, publisher and a link to the repo. Its Uninstall opens the window's uninstall confirmation.
 
