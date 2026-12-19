@@ -83,8 +83,12 @@ internal static class SetupWindow
             _ = Launcher.Request(WorkerOperation.Hop, target.Sid);
             return null;
         })).ToList();
-        buttons.Add(new("Add a hop\nEnter another account's password once; switching there won't ask again", _ => ChooseTarget(config)));
-        buttons.Add(new(HopRecords.List().Count > 0 ? "More\nChange or remove a hop, check for updates, uninstall" : "More\nCheck for updates, uninstall", _ => More(config)));
+        if (hops.Count == 0)
+        {
+            buttons.Add(AddHopButton(config, back: () => Home(config)));
+        }
+
+        buttons.Add(new(hops.Count == 0 ? "Manage\nCheck for updates, uninstall" : "Manage\nAdd, change or remove hops, check for updates, uninstall", _ => Manage(config)));
         return new WizardPage
         {
             Instruction = hops.Count == 0 ? "Set up your first hop" : "Switch to another account",
@@ -96,19 +100,22 @@ internal static class SetupWindow
         };
     }
 
-    private static WizardPage More(HopConfig config)
+    private static WizardButton AddHopButton(HopConfig config, Func<WizardPage> back) =>
+        new("Add a hop\nEnter another account's password once; switching there won't ask again", _ => ChooseTarget(config, back));
+
+    private static WizardPage Manage(HopConfig config)
     {
-        var buttons = new List<WizardButton>();
+        var buttons = new List<WizardButton> { AddHopButton(config, back: () => Manage(config)) };
         if (HopRecords.List().Count > 0)
         {
             buttons.Add(new("Change or remove a hop", _ => ChooseHop(config)));
         }
 
         buttons.Add(new("Check for updates\nAsks GitHub for the latest version; UserHop connects nowhere else", _ => CheckForUpdates(config)));
-        buttons.Add(new("Uninstall UserHop\nRemove it for every account on this PC", _ => ConfirmUninstall(config, back: () => More(config)), NeedsElevation: true));
+        buttons.Add(new("Uninstall UserHop\nRemove it for every account on this PC", _ => ConfirmUninstall(config, back: () => Manage(config)), NeedsElevation: true));
         return new WizardPage
         {
-            Instruction = "More",
+            Instruction = "Manage UserHop",
             CommandLinks = true,
             Buttons = buttons,
             Back = () => Home(config),
@@ -130,7 +137,7 @@ internal static class SetupWindow
                 Instruction = "Couldn't check for updates",
                 Content = e.Message,
                 CommonButtons = TdcbfOkButton,
-                Back = () => More(config),
+                Back = () => Manage(config),
             };
         }
 
@@ -147,7 +154,7 @@ internal static class SetupWindow
                         return null;
                     }),
                 ],
-                Back = () => More(config),
+                Back = () => Manage(config),
             }
             : new WizardPage
             {
@@ -155,11 +162,11 @@ internal static class SetupWindow
                 Instruction = "UserHop is up to date",
                 Content = $"{AppVersion.Text} is the latest version.",
                 CommonButtons = TdcbfOkButton,
-                Back = () => More(config),
+                Back = () => Manage(config),
             };
     }
 
-    private static WizardPage ChooseTarget(HopConfig config)
+    private static WizardPage ChooseTarget(HopConfig config, Func<WizardPage> back)
     {
         var caller = Account.Current;
         var existing = HopRecords.List();
@@ -172,7 +179,7 @@ internal static class SetupWindow
                 Instruction = "No accounts left to add",
                 Content = "Every other account on this PC already has a hop, or there are no other accounts.",
                 CommonButtons = TdcbfOkButton,
-                Back = () => Home(config),
+                Back = back,
             }
             : new WizardPage
             {
@@ -180,12 +187,12 @@ internal static class SetupWindow
                 CommandLinks = true,
                 Buttons = [.. candidates.Select(target => new WizardButton(
                     $"{target.Name}\n{(administrators.Contains(target.Sid) ? "Administrator" : "Standard account")}",
-                    _ => AddOptions(config, target)))],
-                Back = () => Home(config),
+                    _ => AddOptions(config, target, back)))],
+                Back = back,
             };
     }
 
-    private static WizardPage AddOptions(HopConfig config, Account target)
+    private static WizardPage AddOptions(HopConfig config, Account target, Func<WizardPage> back)
     {
         var caller = Account.Current;
         var hasTask = HopTask.GetKind(caller) is not null;
@@ -200,7 +207,7 @@ internal static class SetupWindow
             Details = askKind ? "This applies to all your hops. Running as you is the usual choice; changing it later clears your saved passwords." : null,
             Checkbox = "Also put a shortcut on the desktop",
             Buttons = [new("Set up", choice => SetUp(config, target, choice, askKind), NeedsElevation: !hasTask)],
-            Back = () => ChooseTarget(config),
+            Back = () => ChooseTarget(config, back),
         };
     }
 
@@ -228,7 +235,7 @@ internal static class SetupWindow
             .. HopRecords.ListDeleted().Select(target => new WizardButton(
                 $"Deleted account\n{target}", _ => ConfirmRemove(config, target, "the deleted account", back: () => ChooseHop(config)))),
         ],
-        Back = () => More(config),
+        Back = () => Manage(config),
     };
 
     private static WizardPage Change(HopConfig config, Account target)

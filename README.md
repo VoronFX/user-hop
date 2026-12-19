@@ -29,7 +29,7 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
 
 UserHop isn't code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To check that a file was built by this repo's release workflow, run `gh attestation verify <file> --repo VoronFX/user-hop`.
 
-Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer UserHop and choose **Update**; your hops, shortcuts and saved passwords are kept. **More** > **Check for updates** in the UserHop window tells you when a newer version is out. To install from an administrator terminal instead, run `.\UserHop-<version>-win-x64.exe install --add-to-path`.
+Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer UserHop and choose **Update**; your hops, shortcuts and saved passwords are kept. **Manage** > **Check for updates** in the UserHop window tells you when a newer version is out. To install from an administrator terminal instead, run `.\UserHop-<version>-win-x64.exe install --add-to-path`.
 
 On Windows 10, and Windows 11 before 24H2, install also adds `UserHopW.exe`, the same program built as a windowed app, which shortcuts and hotkeys run: those Windows versions would open a console window for `UserHop.exe`. There, the downloaded file shows a console window for a moment whenever it runs without a terminal: when you open it, and at each of its administrator prompts.
 
@@ -37,7 +37,7 @@ On Windows 10, and Windows 11 before 24H2, install also adds `UserHopW.exe`, the
 
 Each account sets up its own hops:
 
-1. Open **UserHop** from Start and choose **Add a hop…**.
+1. Open **UserHop** from Start and choose **Add a hop**. Once you have hops, it's under **Manage**.
 2. Pick the account to switch to and choose **Set up**. The first hop asks for administrator approval once; standard accounts need an administrator to enter their password there.
 3. Enter the other account's password.
 
@@ -94,12 +94,12 @@ A hop starts your task, which connects the other account's session to your scree
 - The installed files are in Program Files, where only administrators can write. The native build doesn't load code from .NET environment variables, which any program running as you could set.
 - Over Remote Desktop, a hop can bring in an account that isn't allowed to connect remotely: Windows doesn't check Remote Desktop Users when a session moves. The hop still needs that account's password.
 - Hops are logged in the Application event log under the "UserHop" source.
-- UserHop connects to the internet only when you ask it to check for updates (**More** > **Check for updates** in its window, or `userhop update`): it asks GitHub for the latest version number. GitHub sees your IP address and UserHop's version; nothing else is sent, and there's no telemetry.
+- UserHop connects to the internet only when you ask it to check for updates (**Manage** > **Check for updates** in its window, or `userhop update`): it asks GitHub for the latest version number. GitHub sees your IP address and UserHop's version; nothing else is sent, and there's no telemetry.
 - To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Uninstall
 
-Settings > Apps > UserHop > **Uninstall**, or **More** > **Uninstall UserHop** in the UserHop window, or `userhop uninstall` as administrator. This removes every account's tasks and saved passwords. Uninstalling from Settings or the window also removes your own hop shortcuts; other accounts, and `userhop uninstall`, leave them in Start > UserHop to delete by hand. Unpin UserHop from the taskbar too; its jump list keeps your hops until then.
+Settings > Apps > UserHop > **Uninstall**, or **Manage** > **Uninstall UserHop** in the UserHop window, or `userhop uninstall` as administrator. This removes every account's tasks and saved passwords. Uninstalling from Settings or the window also removes your own hop shortcuts; other accounts, and `userhop uninstall`, leave them in Start > UserHop to delete by hand. Unpin UserHop from the taskbar too; its jump list keeps your hops until then.
 
 ## Build from source
 

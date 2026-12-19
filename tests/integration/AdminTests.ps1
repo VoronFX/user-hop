@@ -146,7 +146,7 @@ try {
         $process = Start-Process $script:InstalledApp -PassThru
         try {
             $isThis = { param($w) $w.Current.ProcessId -eq $process.Id }
-            Invoke-Button (Wait-Page $isThis 'Add a hop') 'More'
+            Invoke-Button (Wait-Page $isThis 'Add a hop') 'Manage'
             Invoke-Button (Wait-Page $isThis 'Uninstall UserHop') 'Check for updates'
             $null = Wait-Page $isThis 'is up to date|is out'
         }
