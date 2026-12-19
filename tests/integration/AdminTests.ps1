@@ -48,18 +48,20 @@ function Assert-ReleasePage([string]$Pattern, [string[]]$Buttons, [string[]]$Abs
     finally { if (-not $process.HasExited) { $process.Kill() } }
 }
 
-# Windows keeps the pinned UserHop's jump list in a file per app, with each link's arguments in UTF-16.
-function Test-JumpListHas([string]$Sid) {
+# Windows keeps each app's jump list in a file, with each link's arguments and title in UTF-16. Returns
+# each list's text.
+function Get-JumpLists {
     $folder = Join-Path $env:APPDATA 'Microsoft\Windows\Recent\CustomDestinations'
     foreach ($file in Get-ChildItem $folder -Filter '*.customDestinations-ms' -ErrorAction SilentlyContinue) {
         $bytes = [IO.File]::ReadAllBytes($file.FullName)
-        foreach ($offset in 0, 1) {
-            if ([Text.Encoding]::Unicode.GetString($bytes, $offset, $bytes.Length - $offset).Contains("hop $Sid")) { return $true }
-        }
+        (0, 1 | ForEach-Object { [Text.Encoding]::Unicode.GetString($bytes, $_, $bytes.Length - $_) }) -join "`n"
     }
-
-    $false
 }
+
+function Test-JumpListHas([string]$Sid) { [bool](Get-JumpLists | Where-Object { $_.Contains("hop $Sid") }) }
+
+# The lists of pinned hop shortcuts, which end with "Open UserHop".
+function Get-HopJumpLists { Get-JumpLists | Where-Object { $_.Contains('Open UserHop') } }
 
 try {
     $b = New-TestAccount 'UhTestB' -Disabled
@@ -254,6 +256,15 @@ try {
         Assert-Equal 'Switch to UhTestR2.lnk' (Get-HopRecord $r.Sid).Shortcut 'recorded shortcut name'
     }
 
+    Invoke-Test 'each pinned hop''s jump list switches to the other hops and opens UserHop' {
+        $lists = @(Get-HopJumpLists)
+        Assert-Equal 2 $lists.Count 'jump lists of hop shortcuts'
+        foreach ($pair in @($b, $r), @($r, $b)) {
+            $own, $other = $pair
+            Assert-True ($lists | Where-Object { -not $_.Contains("hop $($own.Sid)") -and $_.Contains("hop $($other.Sid)") }) "$($own.Name)'s list to switch to $($other.Name) only"
+        }
+    }
+
     Invoke-Test 'a hop to a deleted account is reported and can be removed by SID' {
         Assert-TaskRegistered
         $added = Invoke-Unelevated @('add', $d.Name)
@@ -275,6 +286,7 @@ try {
         Assert-True (-not (Test-Path (Get-ShortcutPath $b.Name))) 'the shortcut to be gone'
         Assert-True ($null -eq (Get-HopRecord $b.Sid)) 'the hop record to be gone'
         Assert-True (-not (Test-JumpListHas $b.Sid)) "the jump list task for $($b.Name) to be gone"
+        Assert-Equal 1 @(Get-HopJumpLists).Count "jump lists of hop shortcuts, without $($b.Name)'s"
     }
 
     Invoke-Test 'install over a running copy moves it aside' {

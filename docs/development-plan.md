@@ -116,7 +116,7 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
 5. **Extras.** Done.
    - Shortcut hotkeys (`add --hotkey`, `hotkey`), set on the Start menu shortcut, where Windows listens for them. The shortcut is the only record, so a key changed in its Properties counts too. The same keys in two accounts act as a toggle, so no separate toggle shortcut.
    - `hook` command with hooks for every hop and per target.
-   - A "UserHop" Start shortcut with its own AppUserModelID: pinned, its jump list has a "Switch to" task per hop.
+   - A "UserHop" Start shortcut with its own AppUserModelID: pinned, its jump list has a "Switch to" task per hop. Each hop shortcut has its own ID too, and its jump list has a "Switch to" task per other hop and "Open UserHop".
    - An app icon, drawn by `build/draw-icon.ps1`.
    - Tested live: hotkey, every-hop hook, jump list.
 6. **Setup window**, in UserHop.exe as task dialog pages, so it adds nothing to install and stays native. Done.

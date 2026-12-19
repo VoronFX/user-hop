@@ -9,7 +9,7 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
   <img src="docs/images/shortcuts.png" height="240" alt="Desktop shortcuts &quot;Switch to Kids&quot; and &quot;Switch to Work&quot;, each with that account's picture">
 </p>
 
-- **Switch from anywhere:** a "Switch to *name*" shortcut in Start (optionally on the desktop), with that account's picture as its icon. Pin it, give it a hotkey, or right-click the pinned UserHop app for a "Switch to" list.
+- **Switch from anywhere:** a "Switch to *name*" shortcut in Start (optionally on the desktop), with that account's picture as its icon. Pin it and give it a hotkey. Right-click the pinned UserHop app for a "Switch to" list, or a pinned "Switch to" shortcut for the other hops and the UserHop window.
 - **Any account that knows a password can hop.** Knowing the other account's password is the permission. Standard (non-admin) accounts can hop too, after an admin approves it once.
 - **Over Remote Desktop:** a hop moves the other account's session, unlocked, into your Remote Desktop window.
 - **Signed-out accounts:** a hop shows the sign-in screen.

@@ -114,6 +114,18 @@ internal static class Shortcuts
             config, $"hop {target.Sid.Value}", $"Switch to {target.Name} with UserHop", File.Exists(icon) ? icon : null, appUserModelId: null, title: $"Switch to {target.Name}");
     }
 
+    public static IShellLinkW CreateOpenAppLink(HopConfig config) =>
+        CreateLink(config, string.Empty, "Open the UserHop window", icon: null, appUserModelId: null, title: "Open UserHop");
+
+    public static IShellLinkW CreateSeparator()
+    {
+        var link = ComObjects.Create<IShellLinkW>(ShellIds.ShellLinkClass, ShellIds.ShellLink);
+        var properties = (IPropertyStore)link;
+        properties.SetValue(PropertyKey.IsDestListSeparator, PropVariant.True);
+        properties.Commit();
+        return link;
+    }
+
     // The "UserHop" shortcut in every account's Start, made by install: it opens the setup window, and
     // pinned, its right-click menu lists the account's own hops.
     public static void CreateAppShortcut(HopConfig config)
@@ -204,8 +216,7 @@ internal static class Shortcuts
 
     private static void Save(string path, Account target, HopConfig config, string? icon, Hotkey? hotkey)
     {
-        // A distinct ID per target keeps pinned shortcuts from merging on the taskbar.
-        var link = CreateLink(config, $"hop {target.Sid.Value}", $"Switch to {target.Name} with UserHop", icon, appUserModelId: $"UserHop.Hop.{target.Sid.Value}", title: null);
+        var link = CreateLink(config, $"hop {target.Sid.Value}", $"Switch to {target.Name} with UserHop", icon, JumpList.HopAppUserModelId(target.Sid), title: null);
         if (hotkey is { } keys)
         {
             link.SetHotkey(keys.Value);

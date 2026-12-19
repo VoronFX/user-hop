@@ -61,7 +61,7 @@ internal static class Hops
 
         var removedShortcut = Shortcuts.Remove(target);
         HopRecords.Remove(target);
-        UpdateJumpList(config, output);
+        UpdateJumpList(config, output, removed: target);
         if (HopTask.GetKind(caller) is not null)
         {
             _ = Launcher.Request(WorkerOperation.Forget, target);
@@ -99,11 +99,11 @@ internal static class Hops
             : $"The {kind} command for {scope} is now: {command}");
     }
 
-    // After uninstall: the current account's shortcuts, icons, jump list and hop records.
+    // After uninstall: the current account's shortcuts, icons, jump lists and hop records.
     public static void RemoveAll()
     {
         Shortcuts.RequireUnelevated();
-        JumpList.Delete();
+        JumpList.DeleteAll();
         Shortcuts.RemoveAll();
         HopRecords.RemoveAll();
     }
@@ -120,16 +120,21 @@ internal static class Hops
             : throw new UserHopException($"You have no hop to {target.Name}. Set one up with 'userhop add {target.Name}'.");
     }
 
-    // The jump list is a convenience; failing to update it mustn't fail the hop setup.
-    private static void UpdateJumpList(HopConfig config, TextWriter output)
+    // Jump lists are a convenience; failing to update them mustn't fail the hop setup.
+    private static void UpdateJumpList(HopConfig config, TextWriter output, SecurityIdentifier? removed = null)
     {
         try
         {
+            if (removed is not null)
+            {
+                JumpList.DeleteHop(removed);
+            }
+
             JumpList.Update(config);
         }
         catch (COMException e)
         {
-            output.WriteLine($"Couldn't update the UserHop jump list: {e.Message}");
+            output.WriteLine($"Couldn't update UserHop's jump lists: {e.Message}");
         }
     }
 

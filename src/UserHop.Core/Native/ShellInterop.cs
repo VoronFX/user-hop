@@ -95,6 +95,7 @@ internal partial interface IPropertyStore
 internal readonly record struct PropertyKey(Guid FormatId, uint PropertyId)
 {
     public static readonly PropertyKey AppUserModelId = new(new Guid("9f4c2855-9f79-4b39-a8d0-e1d42de1d5f3"), 5);
+    public static readonly PropertyKey IsDestListSeparator = new(new Guid("9f4c2855-9f79-4b39-a8d0-e1d42de1d5f3"), 6);
     public static readonly PropertyKey Title = new(new Guid("f29f85e0-4ff9-1068-ab91-08002b27b3d9"), 2);
 }
 
@@ -141,6 +142,7 @@ internal partial interface IObjectCollection : IObjectArray
 [StructLayout(LayoutKind.Explicit, Size = 24)]
 internal struct PropVariant
 {
+    private const ushort VtBool = 11;
     private const ushort VtLpwstr = 31;
 
     [FieldOffset(0)]
@@ -148,6 +150,9 @@ internal struct PropVariant
 
     [FieldOffset(8)]
     private nint _value;
+
+    // VARIANT_TRUE is -1 in the first two bytes of the value.
+    public static PropVariant True => new() { _type = VtBool, _value = -1 };
 
     // The caller keeps ownership of the string memory.
     public static PropVariant FromString(nint utf16String) => new() { _type = VtLpwstr, _value = utf16String };
