@@ -131,7 +131,7 @@ internal static class Commands
         }
     }
 
-    // Through the caller's task when they have a hop; otherwise, with --password or --save, as
+    // Through the caller's task when they have a hop; otherwise, or with --password or --save, as
     // administrator, with the saved password or one asked for now.
     private static int SwitchTo(CliCommand command, TextWriter output)
     {

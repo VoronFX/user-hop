@@ -15,7 +15,7 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 
 ## Install
 
-1. In an elevated terminal, in the release folder: `userhop install`.
+1. In an elevated terminal, with the downloaded file: `.\UserHop-<version>-win-x64.exe install`.
    - Files are in `C:\Program Files\UserHop`; `icacls` shows write access only for Administrators, SYSTEM and TrustedInstaller.
    - Unelevated, `HKLM\SOFTWARE\UserHop` is readable and `HKLM\SOFTWARE\UserHop\Secrets` is not.
    - No task exists in `\UserHop` yet, and `userhop status` shows no hops.

@@ -16,7 +16,6 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
 - **One file:** a single NativeAOT `UserHop.exe` of about 5 MB that works installed or straight from Downloads. No .NET runtime, no service.
 - **Hooks:** run your own command before or after a hop, for example to pause music.
 
-
 ## Requirements
 
 - Windows 10 or 11, x64 or ARM64.
@@ -30,11 +29,9 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
 
 UserHop isn't code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To check that a file was built by this repo's release workflow, run `gh attestation verify <file> --repo VoronFX/user-hop`.
 
-Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer UserHop and choose **Update**; your hops, shortcuts and saved passwords are kept.
+Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer UserHop and choose **Update**; your hops, shortcuts and saved passwords are kept. To install from an administrator terminal instead, run `.\UserHop-<version>-win-x64.exe install --add-to-path`.
 
 On Windows 10, and Windows 11 before 24H2, install also adds `UserHopW.exe`, the same program built as a windowed app, which shortcuts and hotkeys run: those Windows versions would open a console window for `UserHop.exe`. There, the downloaded file shows a console window for a moment whenever it runs without a terminal: when you open it, and at each of its administrator prompts.
-
-From an administrator terminal, `userhop install --add-to-path` does the same.
 
 ## Set up a hop
 

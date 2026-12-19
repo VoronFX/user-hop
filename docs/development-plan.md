@@ -29,15 +29,15 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 | Command | Who | What |
 |---|---|---|
 | `userhop install [--add-to-path]` | Admin, once per PC | Copies the program to Program Files, creates the password key and the event source |
-| `userhop add <user> [--desktop] [--run-as me\|system]` | Each person who wants to hop | Creates their task if needed (one UAC prompt), the "Switch to <user>" shortcut, and asks for `<user>`'s password. The option changes the task kind. |
-| `userhop remove <user>` | The caller | Deletes the shortcut and the saved password |
+| `userhop add <user> [--desktop] [--run-as me\|system]` | Each person who wants to hop | Creates their task if needed (one UAC prompt), the "Switch to <user>" shortcut, and asks for `<user>`'s password. The option changes the task kind. Without an installation, only saves the password, for switching as administrator (administrators only). |
+| `userhop remove <user>`, alias `forget` | The caller | Deletes the shortcut and the saved password; without an installation, only the saved password |
 | `userhop password <user>` | The caller | Asks for and stores a new password |
 | `userhop status` | Anyone | Checks the installation; elevated, also checks each saved password |
-| `userhop to <user> [--timing] [--password <pw> | -]` | The caller | Switches; shortcuts run `UserHop.exe hop <SID>`, an argument kept stable so taskbar pins keep working. Without a hop set up, or with `--password`, switches once like `tscon`: admin rights and the password now, nothing saved, no install needed; `-` reads the password from piped input or an unechoed prompt. Without an admin terminal it elevates `UserHop.exe once <SID>`, which asks for the password itself |
-| `UserHop.exe to <user>` | The caller | The same without a console window, for your own shortcuts and scripts; no `--password` |
+| `userhop to <user> [--save] [--timing] [--password <pw> \| -]`, alias `hop` | The caller | Switches through the caller's task; shortcuts run `hop <SID>`, an argument kept stable so taskbar pins keep working. Without a hop set up, or with `--password` or `--save`, switches as administrator like `tscon`, no install needed: with the administrator's saved password, or one given now; `--save` saves it; `-` reads it from piped input or an unechoed prompt. Without an admin terminal it elevates itself (`UserHopW.exe` from an installation that has it) with `once <SID>`, which asks for the password itself |
+| `UserHop.exe to <user>` | The caller | The same from your own shortcuts and scripts, with no console window (`UserHopW.exe` on Windows before 11 24H2); errors show in a dialog |
 | `userhop hotkey <user> <keys \| none>` | The caller | Sets the hotkey on the Start menu shortcut (also `add --hotkey`) |
 | `userhop hook <prehop \| posthop> <command \| none> [--to <user>]` | The caller | Commands run before or after a hop, unelevated: for every hop, or only for one target |
-| `userhop uninstall` | Admin | Removes all tasks (listed from Task Scheduler), settings, passwords, the event source and the caller's shortcuts |
+| `userhop uninstall` | Admin | Removes all tasks (listed from Task Scheduler), settings, saved passwords and the event source; each account's shortcuts stay (the window and Settings remove the caller's) |
 
 ### Hop flow
 
@@ -120,9 +120,9 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
    - An app icon, drawn by `build/draw-icon.ps1`.
    - Tested live: hotkey, every-hop hook, jump list.
 6. **Setup window**, in UserHop.exe as task dialog pages, so it adds nothing to install and stays native. Done.
-   - Opened from anywhere but the install folder, it offers to install or update from its own folder.
+   - Opened from anywhere but the install folder, it offers to install or update from the opened file.
    - Installed, it opens from a "UserHop" shortcut that install puts in every account's Start. It lists the account's hops to switch with one click, and adds, changes and removes hops, and uninstalls. Clicking "UserHop" always opens it, so a one-hop account isn't switched away by surprise; "Switch to" shortcuts, hotkeys and the jump list switch directly.
    - Hotkeys stay in the shortcut's Properties: task dialogs have no text box.
    - Considered: WinUI 3 or .NET WPF need a runtime Windows doesn't ship; .NET Framework 4.8 WPF ships with Windows but looks dated.
-7. **Release prep:** the manual tests not yet automated (see docs/manual-tests.md). Done: suites for a real standard account and for Remote Desktop, and a runner that runs every suite inside a Hyper-V VM. Done: integration tests that install, set up hops and switch for real, also run in CI without switching. Done: version number (0.1.0, in `Directory.Build.props`), the Settings > Apps entry, updates that replace files in use, README, MIT license, GitHub Actions workflows, a security review and a code quality review by separate sessions, with their findings fixed. The console app and the windowed app became one `UserHop.exe` (see Distribution), with `hop` and `forget` as aliases of `to` and `remove`. Stays on .NET 11; the commit email stays as is.
-8. **Publish:** public repo, first release, install on the second PC.
+7. **Release prep:** the manual tests not yet automated (see docs/manual-tests.md). Done: suites for a real standard account and for Remote Desktop, and a runner that runs every suite inside a Hyper-V VM. Done: integration tests that install, set up hops and switch for real, also run in CI without switching. Done: version number (0.1.0, in `Directory.Build.props`), the Settings > Apps entry, updates that replace files in use, README, MIT license, GitHub Actions workflows, a security review and a code quality review by separate sessions, with their findings fixed. The console app and the windowed app became one `UserHop.exe` (see Distribution), with `hop` and `forget` as aliases of `to` and `remove`. Stays on .NET 11.
+8. **Publish:** public repository and first release.

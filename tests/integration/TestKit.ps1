@@ -469,7 +469,7 @@ function Invoke-AsSystemIn([long]$Session, [string]$Code, [int]$TimeoutSeconds =
     Invoke-Step $Code $null $script:SystemDirectory $script:SystemDirectory -Session $Session -TimeoutSeconds $TimeoutSeconds
 }
 
-# userhop.com without administrator rights: add, remove and hotkey refuse to run elevated through UAC.
+# UserHop.exe without administrator rights: add, remove and hotkey refuse to run elevated through UAC.
 # Windows PowerShell quotes an argument with spaces but doesn't escape quotes inside it, hence the \".
 function Invoke-Unelevated([string[]]$Arguments, [int]$TimeoutSeconds = 60) {
     $quoted = ($Arguments | ForEach-Object { "'" + ($_ -replace '"', '\"' -replace "'", "''") + "'" }) -join ', '

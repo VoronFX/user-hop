@@ -6,6 +6,6 @@ updates:
     schedule:
       interval: monthly
   - package-ecosystem: nuget
-    directory: /
+    directory: /tests/UserHop.Tests
     schedule:
       interval: monthly
