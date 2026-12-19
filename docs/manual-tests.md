@@ -41,7 +41,7 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 12. Sign B out, then hop from A to B: the screen goes to the sign-in screen with B selected. Event 1001. Repeat from C's SYSTEM task.
 13. With the network off, run `userhop password B` as A for a Microsoft-account B: the password is accepted and stored.
 14. As A: `userhop remove C`. The shortcut and icon are gone, the saved password is deleted (event 1007), and `userhop status` (elevated) no longer lists C.
-15. Rename B in Computer Management. `userhop status` as A lists the hop under B's new name with its shortcut; the setup window's "Put a shortcut on the desktop" or `userhop hotkey` renames the shortcut file instead of adding a second one.
+15. Rename B in Computer Management. `userhop status` as A lists the hop under B's new name with its shortcut; the setup window's "Put a shortcut on the desktop" or `userhop hotkey` renames the shortcut file instead of adding a second one. Rename B while B is signed in: a hop from a SYSTEM task still switches to B; from a task running as A, or `userhop to B` as administrator, it goes to the sign-in screen and event 1001 says B was renamed, until B signs out once. `userhop status` without administrator rights shows B as signed out meanwhile.
 16. Set up a hop from A to a new account D, then delete D. `userhop status` reports the deleted account; the setup window lists it under "Change or remove a hop" as "Deleted account", and removing it (or `userhop remove <D's SID>`) deletes its shortcut and saved password.
 
 ## Refusals

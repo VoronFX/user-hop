@@ -12,34 +12,18 @@ internal static class Sessions
     public static uint CurrentSessionId =>
         ProcessIdToSessionId((uint)Environment.ProcessId, out var sessionId) ? sessionId : throw new Win32Exception();
 
-    // A session keeps the account name it was signed in with, so a renamed account's session goes by its
-    // old name until it signs out. Sessions are matched by name first, then by SID through Windows'
-    // sign-in records, which only administrators and SYSTEM can read for other accounts.
+    // A session keeps the account name it was signed in with, so after a rename, or when another account
+    // takes an old name, its name can point at the wrong account. As administrator or SYSTEM, UserHop goes
+    // by Windows' sign-in records, which give each session's SID; without those rights it can read only its
+    // own records, so it goes by name.
     public static uint? FindSessionOf(Account account)
     {
-        var users = ListSessionUsers();
-        foreach (var user in users)
-        {
-            if (user.HasName(account))
-            {
-                return user.SessionId;
-            }
-        }
-
-        foreach (var signIn in ReadSignIns())
-        {
-            if (signIn.Sid == account.Sid && users.Any(user => user.SignedInAs(signIn)))
-            {
-                return signIn.SessionId;
-            }
-        }
-
-        return null;
+        var signIns = ReadSignIns();
+        return ListSessionUsers().FirstOrDefault(user => user.IsOwnedBy(account, signIns))?.SessionId;
     }
 
     public static bool IsSignedInTo(uint sessionId, Account account) =>
-        GetSessionUser(sessionId) is { } user
-        && (user.HasName(account) || ReadSignIns().Any(signIn => signIn.Sid == account.Sid && user.SignedInAs(signIn)));
+        GetSessionUser(sessionId) is { } user && user.IsOwnedBy(account, ReadSignIns());
 
     // Moves the target's session to the destination: the session on screen, or a Remote Desktop
     // connection. Returns the Win32 error code, so callers can react to a rejected password.
@@ -125,17 +109,20 @@ internal static class Sessions
     }
 
     private static SessionUser? GetSessionUser(uint sessionId) =>
-        Query(sessionId, WtsUserName) is { Length: > 0 } name ? new SessionUser(sessionId, name, Query(sessionId, WtsDomainName) ?? string.Empty) : null;
+        Query(sessionId, WtsUserName) is { Length: > 0 } name
+            ? new SessionUser(sessionId, name, Query(sessionId, WtsDomainName) ?? string.Empty, QueryLogonTime(sessionId))
+            : null;
 
-    // The sign-ins to sessions other than session 0 that the caller may read: all of them for
-    // administrators and SYSTEM, otherwise only the caller's own.
-    private static unsafe List<SignIn> ReadSignIns()
+    // People's sign-ins to sessions other than session 0, or null without administrator rights, which
+    // would show only the caller's own.
+    private static unsafe List<SignIn>? ReadSignIns()
     {
-        var signIns = new List<SignIn>();
-        if (LsaEnumerateLogonSessions(out var count, out var logonIds) != 0)
+        if (!Account.IsCurrentProcessElevated || LsaEnumerateLogonSessions(out var count, out var logonIds) != 0)
         {
-            return signIns;
+            return null;
         }
+
+        var signIns = new List<SignIn>();
 
         try
         {
@@ -148,9 +135,10 @@ internal static class Sessions
 
                 try
                 {
-                    if (data->Session != 0 && data->Sid != 0)
+                    if (data->Session != 0 && data->Sid != 0 && data->LogonType is LogonTypeInteractive or LogonTypeRemoteInteractive or LogonTypeCachedInteractive or LogonTypeCachedRemoteInteractive
+                        && new SecurityIdentifier(data->Sid) is var sid && !IsSessionServiceAccount(sid))
                     {
-                        signIns.Add(new SignIn(data->Session, new SecurityIdentifier(data->Sid), data->UserName.ToString(), data->LogonDomain.ToString()));
+                        signIns.Add(new SignIn(data->Session, sid, data->LogonTime));
                     }
                 }
                 finally
@@ -165,6 +153,27 @@ internal static class Sessions
         }
 
         return signIns;
+    }
+
+    // Window Manager (DWM-n) and Font Driver Host (UMFD-n) sign in to each session too.
+    private static bool IsSessionServiceAccount(SecurityIdentifier sid) =>
+        sid.Value.StartsWith("S-1-5-90-", StringComparison.Ordinal) || sid.Value.StartsWith("S-1-5-96-", StringComparison.Ordinal);
+
+    private static unsafe long QueryLogonTime(uint sessionId)
+    {
+        if (!WTSQuerySessionInformation(WtsCurrentServerHandle, sessionId, WtsSessionInfoClass, out var buffer, out _))
+        {
+            return 0;
+        }
+
+        try
+        {
+            return *(long*)(buffer + WtsInfoLogonTimeOffset);
+        }
+        finally
+        {
+            WTSFreeMemory(buffer);
+        }
     }
 
     private static string? Query(uint sessionId, int infoClass)
@@ -184,19 +193,25 @@ internal static class Sessions
         }
     }
 
-    private sealed record SessionUser(uint SessionId, string Name, string Domain)
+    private sealed record SessionUser(uint SessionId, string Name, string Domain, long LogonTime)
     {
+        // Windows records a sign-in a few seconds before the session's own sign-in time, keeps records of
+        // ended sign-ins for a while, and reuses session numbers. The session's owner signed in last before
+        // the session did; later records in it are other people's, such as an administrator's UAC approval.
+        private static readonly long s_clockSkew = TimeSpan.FromSeconds(2).Ticks;
+
         public bool HasName(Account account) =>
             string.Equals(Name, account.Name, StringComparison.OrdinalIgnoreCase)
             && string.Equals(Domain, account.Domain, StringComparison.OrdinalIgnoreCase);
 
-        // Windows keeps a sign-in's record for a while after it ends, and a later sign-in can reuse the
-        // session number: the names, recorded at sign-in like the session's own, tell them apart.
-        public bool SignedInAs(SignIn signIn) =>
-            signIn.SessionId == SessionId
-            && string.Equals(signIn.Name, Name, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(signIn.Domain, Domain, StringComparison.OrdinalIgnoreCase);
+        // By name when there's no record to go by, such as without administrator rights.
+        public bool IsOwnedBy(Account account, List<SignIn>? signIns) =>
+            signIns is not null && OwnerSid(signIns) is { } owner ? owner == account.Sid : HasName(account);
+
+        private SecurityIdentifier? OwnerSid(List<SignIn> signIns) =>
+            signIns.Where(signIn => signIn.SessionId == SessionId && signIn.LogonTime <= LogonTime + s_clockSkew)
+                .MaxBy(signIn => signIn.LogonTime)?.Sid;
     }
 
-    private sealed record SignIn(uint SessionId, SecurityIdentifier Sid, string Name, string Domain);
+    private sealed record SignIn(uint SessionId, SecurityIdentifier Sid, long LogonTime);
 }

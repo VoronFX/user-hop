@@ -14,6 +14,11 @@ internal static unsafe partial class NativeMethods
     public const int WtsUserName = 5;
     public const int WtsDomainName = 7;
     public const int WtsConnectState = 8;
+    public const int WtsSessionInfoClass = 24;
+
+    // WTSINFOW: eight DWORDs, the station, domain and user names (32, 17 and 21 characters), then
+    // ConnectTime, DisconnectTime, LastInputTime and LogonTime, each 8-byte aligned.
+    public const int WtsInfoLogonTimeOffset = 200;
     public const int WtsActive = 0;
     public static readonly nint WtsCurrentServerHandle = 0;
 
@@ -216,7 +221,13 @@ internal static unsafe partial class NativeMethods
         public uint LogonType;
         public uint Session;
         public nint Sid;
+        public long LogonTime;
     }
+
+    public const uint LogonTypeInteractive = 2;
+    public const uint LogonTypeRemoteInteractive = 10;
+    public const uint LogonTypeCachedInteractive = 11;
+    public const uint LogonTypeCachedRemoteInteractive = 12;
 
     [LibraryImport("secur32.dll")]
     public static partial int LsaEnumerateLogonSessions(out uint count, out nint logonIds);
