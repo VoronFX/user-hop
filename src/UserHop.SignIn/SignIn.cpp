@@ -1,7 +1,8 @@
 // UserHop's credential provider, loaded by LogonUI. When the UserHop worker sends the console to the sign-in
 // screen to sign an account in, it offers that account's credentials once, over a named pipe that only SYSTEM
-// can open. This provider takes them and signs in at once. Without such a request it offers nothing, and the
-// sign-in screen is unchanged. Any failure counts as no request: a fault here would break every sign-in.
+// can open, named in a key only administrators and SYSTEM can read. This provider takes them and signs in at
+// once. Without such a request it offers nothing, and the sign-in screen is unchanged. Any failure counts as no
+// request: a fault here would break every sign-in.
 #define WIN32_NO_STATUS
 #include <windows.h>
 #undef WIN32_NO_STATUS
@@ -11,17 +12,23 @@
 #include <ntsecapi.h>
 #include <credentialprovider.h>
 #include <new>
+#include <wchar.h>
+#include <wctype.h>
 
 // {D42DEC71-630B-4532-A4AF-2C4570016ACC}, also in AutoSignIn.cs.
 static const CLSID CLSID_UserHopSignIn = { 0xd42dec71, 0x630b, 0x4532, { 0xa4, 0xaf, 0x2c, 0x45, 0x70, 0x01, 0x6a, 0xcc } };
 
 // The request's format, also in SignInRequest.cs: this header, then the domain, user name and password in
-// UTF-16 without terminators. Lengths are in UTF-16 code units. The provider answers a request it accepts
-// with one byte, Accepted.
-static const wchar_t PipeName[] = L"\\\\.\\pipe\\UserHop.SignIn";
+// UTF-16 without terminators. Lengths are in UTF-16 code units. Once the provider has handed the credentials
+// to Windows, it answers with one byte, Accepted; if the worker no longer waits for that, it hands over nothing.
+static const wchar_t PipeKey[] = L"SOFTWARE\\UserHop\\SignIn";
+static const wchar_t PipePrefix[] = L"UserHop.SignIn.";
 static const UINT32 RequestMagic = 0x31534855; // "UHS1"
 static const BYTE Accepted = 1;
 static const DWORD ReadTimeoutMs = 2000;
+
+// The worker stops waiting after 30 seconds, so a request LogonUI hasn't used by then isn't used later.
+static const ULONGLONG RequestLifetimeMs = 30000;
 #pragma pack(push, 1)
 struct RequestHeader
 {
@@ -36,14 +43,27 @@ struct RequestHeader
 static LONG g_objects = 0;
 static LONG g_locks = 0;
 
+// Keeps the pipe open until the credentials are handed to Windows, to answer then.
 struct Request
 {
     wchar_t domain[256];
     wchar_t user[257];
     wchar_t password[513];
+    HANDLE pipe;
+    ULONGLONG received;
     bool present;
 
-    void Clear() { SecureZeroMemory(this, sizeof(*this)); }
+    bool IsCurrent() const { return present && GetTickCount64() - received < RequestLifetimeMs; }
+
+    void Clear()
+    {
+        if (pipe)
+        {
+            CloseHandle(pipe);
+        }
+
+        SecureZeroMemory(this, sizeof(*this));
+    }
 };
 
 static HRESULT DuplicateString(PCWSTR source, PWSTR* copy)
@@ -57,6 +77,34 @@ static HRESULT DuplicateString(PCWSTR source, PWSTR* copy)
 
     memcpy(*copy, source, bytes);
     return S_OK;
+}
+
+// The pipe's name, \\.\pipe\UserHop.SignIn. and 32 hex digits, which the worker picks at random for each
+// request so that no other program can take the name first.
+static bool ReadPipePath(wchar_t* path, size_t capacity)
+{
+    wchar_t name[64];
+    DWORD size = sizeof(name);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, PipeKey, L"Pipe", RRF_RT_REG_SZ, nullptr, name, &size) != ERROR_SUCCESS)
+    {
+        return false;
+    }
+
+    size_t prefixLength = ARRAYSIZE(PipePrefix) - 1;
+    if (wcsncmp(name, PipePrefix, prefixLength) != 0 || wcslen(name) != prefixLength + 32)
+    {
+        return false;
+    }
+
+    for (size_t i = prefixLength; i < prefixLength + 32; i++)
+    {
+        if (!iswxdigit(name[i]))
+        {
+            return false;
+        }
+    }
+
+    return swprintf_s(path, capacity, L"\\\\.\\pipe\\%s", name) > 0;
 }
 
 static bool IsInConsoleSession()
@@ -179,28 +227,28 @@ static bool ReadString(HANDLE pipe, wchar_t* destination, size_t capacity, UINT1
 static void ReceiveRequest(Request& request)
 {
     request.Clear();
-    if (!IsInConsoleSession())
+    wchar_t path[96];
+    if (!IsInConsoleSession() || !ReadPipePath(path, ARRAYSIZE(path)))
     {
         return;
     }
 
-    HANDLE pipe = CreateFileW(PipeName, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+    HANDLE pipe = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
     if (pipe == INVALID_HANDLE_VALUE)
     {
         return;
     }
 
-    ULONGLONG deadline = GetTickCount64() + ReadTimeoutMs;
+    request.pipe = pipe;
+    request.received = GetTickCount64();
+    ULONGLONG deadline = request.received + ReadTimeoutMs;
     RequestHeader header{};
-    BYTE accepted = Accepted;
     request.present = IsInstalledUserHop(pipe)
         && Transfer(pipe, &header, sizeof(header), false, deadline)
         && header.magic == RequestMagic
         && ReadString(pipe, request.domain, ARRAYSIZE(request.domain), header.domainLength, deadline)
         && ReadString(pipe, request.user, ARRAYSIZE(request.user), header.userLength, deadline)
-        && ReadString(pipe, request.password, ARRAYSIZE(request.password), header.passwordLength, deadline)
-        && Transfer(pipe, &accepted, sizeof(accepted), true, deadline);
-    CloseHandle(pipe);
+        && ReadString(pipe, request.password, ARRAYSIZE(request.password), header.passwordLength, deadline);
     if (!request.present)
     {
         request.Clear();
@@ -233,11 +281,12 @@ static bool LookupNegotiatePackage(ULONG* package)
     return found;
 }
 
-// Packs the request for LogonUI and clears it: it's used once.
+// Packs the request for LogonUI and clears it: it's used once, and only while the worker still waits.
 static HRESULT Serialize(Request& request, CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION* serialization)
 {
-    if (!request.present)
+    if (!request.IsCurrent())
     {
+        request.Clear();
         return E_UNEXPECTED;
     }
 
@@ -260,7 +309,15 @@ static HRESULT Serialize(Request& request, CREDENTIAL_PROVIDER_CREDENTIAL_SERIAL
     PackString(request.domain, cursor, base, logon->Logon.LogonDomainName);
     PackString(request.user, cursor, base, logon->Logon.UserName);
     PackString(request.password, cursor, base, logon->Logon.Password);
+    BYTE accepted = Accepted;
+    bool answered = Transfer(request.pipe, &accepted, sizeof(accepted), true, GetTickCount64() + ReadTimeoutMs);
     request.Clear();
+    if (!answered)
+    {
+        SecureZeroMemory(logon, size);
+        CoTaskMemFree(logon);
+        return E_FAIL;
+    }
 
     serialization->ulAuthenticationPackage = package;
     serialization->clsidCredentialProvider = CLSID_UserHopSignIn;
@@ -483,6 +540,11 @@ public:
         if (!count || !defaultIndex || !autoLogonWithDefault)
         {
             return E_POINTER;
+        }
+
+        if (!_request.IsCurrent())
+        {
+            _request.Clear();
         }
 
         *count = _request.present ? 1 : 0;

@@ -11,26 +11,27 @@ internal enum SignInOutcome
 {
     SignedIn,
 
-    // The sign-in screen accepted the credentials, but no session of the target's appeared.
+    // The provider handed the credentials to Windows, but no session of the target's appeared.
     NotSignedIn,
 
-    // No sign-in screen took them in time: the provider may be excluded by policy, or Ctrl+Alt+Del required
-    // first; or it refused them.
+    // The sign-in screen didn't use them in time: the provider may be excluded by policy, Ctrl+Alt+Del
+    // required first, or the provider refused them.
     NotTaken,
 
     // The target signed in some other way meanwhile, so the credentials weren't sent.
     AlreadySignedIn,
 
-    // Something other than the console's sign-in screen connected.
+    // Only programs other than the console's sign-in screen connected.
     Refused,
 }
 
 // One account's credentials for UserHopSignIn.dll, over a pipe only SYSTEM can open (LogonUI runs as SYSTEM).
-// Opened before the console goes to the sign-in screen, so it's there when LogonUI starts. Sent once, only to
-// LogonUI in the new console session, then closed; nothing is left behind if the worker stops.
+// Its name is random, so no program can take it first, and published in a key only administrators and SYSTEM
+// can read. Opened before the console goes to the sign-in screen, so it's there when LogonUI starts. Sent once,
+// only to LogonUI in the new console session; nothing is left behind if the worker stops.
 internal sealed partial class SignInOffer : IDisposable
 {
-    private const string PipePath = @"\\.\pipe\UserHop.SignIn";
+    private const string PipeValue = "Pipe";
     private const uint PipeAccessDuplex = 0x3;
     private const uint FileFlagFirstPipeInstance = 0x80000;
     private const uint FileFlagOverlapped = 0x40000000;
@@ -38,16 +39,23 @@ internal sealed partial class SignInOffer : IDisposable
     private const uint ProcessQueryLimitedInformation = 0x1000;
 
     private static readonly TimeSpan s_connectTimeout = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan s_readTimeout = TimeSpan.FromSeconds(5);
+
+    // The provider answers once it has handed the credentials to Windows. It drops a request after 30 seconds.
+    private static readonly TimeSpan s_answerTimeout = TimeSpan.FromSeconds(30);
 
     // A first sign-in also creates the account's profile, which can take a while.
     private static readonly TimeSpan s_signInTimeout = TimeSpan.FromSeconds(90);
 
     private readonly NamedPipeServerStream _pipe;
+    private readonly string _name;
 
-    private SignInOffer(NamedPipeServerStream pipe) => _pipe = pipe;
+    private SignInOffer(NamedPipeServerStream pipe, string name)
+    {
+        _pipe = pipe;
+        _name = name;
+    }
 
-    // Null if the pipe exists already: another hop is signing someone in, or something took the name.
+    // Null if the pipe couldn't be created.
     public static unsafe SignInOffer? TryOpen()
     {
         if (!ConvertStringSecurityDescriptorToSecurityDescriptor("D:P(A;;GA;;;SY)", 1, out var descriptor, 0))
@@ -55,11 +63,12 @@ internal sealed partial class SignInOffer : IDisposable
             throw new Win32Exception();
         }
 
+        var name = $"UserHop.SignIn.{Convert.ToHexString(RandomNumberGenerator.GetBytes(16))}";
         try
         {
             var attributes = new SecurityAttributes { Length = sizeof(SecurityAttributes), SecurityDescriptor = descriptor };
             var handle = new SafePipeHandle(
-                CreateNamedPipe(PipePath, PipeAccessDuplex | FileFlagFirstPipeInstance | FileFlagOverlapped, PipeRejectRemoteClients, 1, 4096, 4096, 0, &attributes),
+                CreateNamedPipe($@"\\.\pipe\{name}", PipeAccessDuplex | FileFlagFirstPipeInstance | FileFlagOverlapped, PipeRejectRemoteClients, 1, 4096, 4096, 0, &attributes),
                 ownsHandle: true);
             if (handle.IsInvalid)
             {
@@ -67,7 +76,18 @@ internal sealed partial class SignInOffer : IDisposable
                 return null;
             }
 
-            return new SignInOffer(new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConnected: false, handle));
+            var offer = new SignInOffer(new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConnected: false, handle), name);
+            try
+            {
+                using var key = AutoSignIn.OpenRequestKey();
+                key.SetValue(PipeValue, name);
+                return offer;
+            }
+            catch
+            {
+                offer.Dispose();
+                throw;
+            }
         }
         finally
         {
@@ -78,14 +98,23 @@ internal sealed partial class SignInOffer : IDisposable
     // Call once the console has left leftSession for the sign-in screen.
     public SignInOutcome Send(Account target, SecretBuffer password, uint leftSession)
     {
-        if (!Complete(token => _pipe.WaitForConnectionAsync(token), s_connectTimeout))
+        var deadline = DateTime.UtcNow + s_connectTimeout;
+        var refused = false;
+        while (true)
         {
-            return SignInOutcome.NotTaken;
-        }
+            var remaining = deadline - DateTime.UtcNow;
+            if (remaining <= TimeSpan.Zero || !Complete(token => _pipe.WaitForConnectionAsync(token), remaining))
+            {
+                return refused ? SignInOutcome.Refused : SignInOutcome.NotTaken;
+            }
 
-        if (!IsConsoleSignInScreen(leftSession))
-        {
-            return SignInOutcome.Refused;
+            if (IsConsoleSignInScreen(leftSession))
+            {
+                break;
+            }
+
+            refused = true;
+            _pipe.Disconnect();
         }
 
         if (Sessions.FindSessionOf(target) is not null)
@@ -109,18 +138,16 @@ internal sealed partial class SignInOffer : IDisposable
             CryptographicOperations.ZeroMemory(request);
         }
 
-        // A provider that refuses the request closes the pipe without answering. Disposing an unread pipe
-        // discards the request.
+        // Disposing the pipe before the answer comes stops the provider from using the request.
         var answer = new byte[1];
-        if (!Complete(token => _pipe.ReadAsync(answer, token).AsTask(), s_readTimeout, out var read) || read != 1 || answer[0] != SignInRequest.Accepted)
+        if (!Complete(token => _pipe.ReadAsync(answer, token).AsTask(), s_answerTimeout, out var read) || read != 1 || answer[0] != SignInRequest.Accepted)
         {
             return SignInOutcome.NotTaken;
         }
 
-        _pipe.Dispose();
-
-        var deadline = DateTime.UtcNow + s_signInTimeout;
-        while (DateTime.UtcNow < deadline)
+        Dispose();
+        var signInDeadline = DateTime.UtcNow + s_signInTimeout;
+        while (DateTime.UtcNow < signInDeadline)
         {
             if (Sessions.FindSessionOf(target) is not null)
             {
@@ -133,7 +160,15 @@ internal sealed partial class SignInOffer : IDisposable
         return SignInOutcome.NotSignedIn;
     }
 
-    public void Dispose() => _pipe.Dispose();
+    public void Dispose()
+    {
+        _pipe.Dispose();
+        using var key = AutoSignIn.OpenRequestKey();
+        if (key.GetValue(PipeValue) as string == _name)
+        {
+            key.DeleteValue(PipeValue);
+        }
+    }
 
     private static bool Complete(Func<CancellationToken, Task> operation, TimeSpan timeout) =>
         Complete(async token => { await operation(token).ConfigureAwait(false); return 0; }, timeout, out _);

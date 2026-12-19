@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using Microsoft.Win32;
 
 namespace UserHop;
@@ -16,6 +17,11 @@ internal static class AutoSignIn
     private const string ProviderKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\" + ProviderId;
     private const string ClassKeyPath = @"SOFTWARE\Classes\CLSID\" + ProviderId;
     private const string Description = "UserHop automatic sign-in";
+
+    // Where SignInOffer names its pipe for the provider. Only administrators and SYSTEM can read it, so other
+    // accounts can't learn the name in time to take it.
+    private const string RequestKeyPath = HopConfig.KeyPath + @"\SignIn";
+    private const string RequestKeySddl = "D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)";
 
     public static bool IsOn
     {
@@ -86,12 +92,12 @@ internal static class AutoSignIn
         var why = outcome switch
         {
             SignInOutcome.SignedIn => null,
-            SignInOutcome.NotSignedIn => "the sign-in screen took their password, but they weren't signed in",
-            SignInOutcome.NotTaken => "the sign-in screen didn't take their password; a policy may exclude UserHop's sign-in or require Ctrl+Alt+Del first",
+            SignInOutcome.NotSignedIn => "Windows was given their password, but they weren't signed in",
+            SignInOutcome.NotTaken => "the sign-in screen didn't use their password; a policy may exclude UserHop's sign-in or require Ctrl+Alt+Del first",
             SignInOutcome.AlreadySignedIn => "they signed in meanwhile",
-            SignInOutcome.Refused => "a program other than the sign-in screen asked for it",
+            SignInOutcome.Refused => "only programs other than the sign-in screen asked for it",
             null when !fits => "their name or password is too long for it",
-            _ => "another automatic sign-in was in progress",
+            _ => "UserHop couldn't create the pipe for it",
         };
         if (why is null)
         {
@@ -108,6 +114,16 @@ internal static class AutoSignIn
     {
         Registry.LocalMachine.DeleteSubKeyTree(ProviderKeyPath, throwOnMissingSubKey: false);
         Registry.LocalMachine.DeleteSubKeyTree(ClassKeyPath, throwOnMissingSubKey: false);
+        Registry.LocalMachine.DeleteSubKeyTree(RequestKeyPath, throwOnMissingSubKey: false);
+    }
+
+    public static RegistryKey OpenRequestKey()
+    {
+        var security = new RegistrySecurity();
+        security.SetSecurityDescriptorSddlForm(RequestKeySddl);
+        var key = Registry.LocalMachine.CreateSubKey(RequestKeyPath, RegistryKeyPermissionCheck.ReadWriteSubTree, security);
+        key.SetAccessControl(security);
+        return key;
     }
 
     private static void RequireElevation()
@@ -119,4 +135,5 @@ internal static class AutoSignIn
     }
 
     private static string BuildName(Architecture architecture) => architecture == Architecture.Arm64 ? "win-arm64" : "win-x64";
+
 }

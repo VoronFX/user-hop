@@ -415,6 +415,9 @@ try {
                 Assert-True $onScreen "$($signedOut.Name) signed in on screen ($How)"
                 Wait-TaskIdle
                 Assert-Events $Since 1009
+                Assert-True ($null -eq (Get-ItemProperty 'HKLM:\SOFTWARE\UserHop\SignIn' -Name Pipe -ErrorAction SilentlyContinue)) "the pipe's name removed ($How)"
+                $sddl = (Get-Acl 'HKLM:\SOFTWARE\UserHop\SignIn').Sddl
+                Assert-True ($sddl -match 'D:PA?I?\(A;CI;KA;;;SY\)\(A;CI;KA;;;BA\)$') "the pipe's key readable only by SYSTEM and Administrators, got $sddl"
                 Stop-AccountSessions $signedOut.Name
             }
 
