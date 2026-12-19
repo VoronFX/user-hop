@@ -1,7 +1,8 @@
 using System.ComponentModel;
-using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
 using static UserHop.Native.NativeMethods;
 
 namespace UserHop;
@@ -19,12 +20,13 @@ internal static unsafe partial class UnelevatedProcess
     private const int SecurityImpersonation = 2;
     private const int TokenPrimary = 1;
     private const int TokenElevation = 20;
-    private const uint CreateNoWindow = 0x08000000;
     private const uint CreateUnicodeEnvironment = 0x400;
+    private const int StartfUseShowWindow = 0x1;
+    private const short SwHide = 0;
 
     // False if there's no Explorer to borrow the rights of: none runs, or another account's does, or it
-    // runs elevated. The process is null if it already finished.
-    public static bool TryStart(string application, string arguments, out Process? process)
+    // runs elevated.
+    public static bool TryStart(string application, string arguments, [NotNullWhen(true)] out SafeProcessHandle? process)
     {
         process = null;
         var shell = GetShellWindow();
@@ -73,7 +75,10 @@ internal static unsafe partial class UnelevatedProcess
         }
     }
 
-    private static Process? Start(nint shellToken, string application, string arguments)
+    public static bool WaitForExit(SafeProcessHandle process, TimeSpan timeout) =>
+        WaitForSingleObject(process, (uint)timeout.TotalMilliseconds) == 0;
+
+    private static SafeProcessHandle Start(nint shellToken, string application, string arguments)
     {
         if (!DuplicateTokenEx(shellToken, TokenAssignPrimary | TokenDuplicate | TokenQuery | TokenAdjustDefault | TokenAdjustSessionId, 0, SecurityImpersonation, TokenPrimary, out var token))
         {
@@ -88,32 +93,23 @@ internal static unsafe partial class UnelevatedProcess
                 throw new Win32Exception();
             }
 
-            var startup = new StartupInfo { Size = sizeof(StartupInfo) };
+            // CreateProcessWithTokenW always gives the process a new console, so the window is hidden
+            // here. Naming the desktop keeps it from adding the user to the desktop's permissions on
+            // each start, and System32 is a folder the user can open, unlike some an admin terminal is in.
             var commandLine = $"\"{application}\" {arguments}\0".ToCharArray();
             ProcessInformation started;
             fixed (char* line = commandLine)
+            fixed (char* desktop = @"winsta0\default")
             {
-                if (!CreateProcessWithToken(token, 0, application, line, CreateNoWindow | CreateUnicodeEnvironment, environment, null, &startup, &started))
+                var startup = new StartupInfo { Size = sizeof(StartupInfo), Desktop = desktop, Flags = StartfUseShowWindow, ShowWindow = SwHide };
+                if (!CreateProcessWithToken(token, 0, application, line, CreateUnicodeEnvironment, environment, Environment.SystemDirectory, &startup, &started))
                 {
                     throw new Win32Exception();
                 }
             }
 
-            try
-            {
-                var process = Process.GetProcessById(started.ProcessId);
-                _ = process.Handle;
-                return process;
-            }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException)
-            {
-                return null;
-            }
-            finally
-            {
-                _ = CloseHandle(started.Thread);
-                _ = CloseHandle(started.Process);
-            }
+            _ = CloseHandle(started.Thread);
+            return new SafeProcessHandle(started.Process, ownsHandle: true);
         }
         finally
         {
@@ -157,6 +153,9 @@ internal static unsafe partial class UnelevatedProcess
         public int ProcessId;
         public int ThreadId;
     }
+
+    [LibraryImport("kernel32.dll")]
+    private static partial uint WaitForSingleObject(SafeProcessHandle handle, uint milliseconds);
 
     [LibraryImport("user32.dll")]
     private static partial nint GetShellWindow();

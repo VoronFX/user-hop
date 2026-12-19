@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
 
 namespace UserHop;
 
@@ -14,8 +15,8 @@ internal static class Hooks
     {
         foreach (var command in Commands(target, HookKind.PreHop))
         {
-            using var process = Start(command, HookKind.PreHop);
-            if (process is not null && !process.WaitForExit(s_preHopTimeout))
+            using var hook = Start(command, HookKind.PreHop);
+            if (hook is not null && !hook.WaitForExit(s_preHopTimeout))
             {
                 AuditLog.Warning(AuditEvent.HookFailed, $"The PreHop command didn't finish within {s_preHopTimeout.TotalSeconds:0} seconds; switching anyway.");
             }
@@ -45,19 +46,19 @@ internal static class Hooks
     // Hooks come from the user's own registry, which any of their programs can change, so from an
     // administrator terminal they start without administrator rights, or not at all. Accounts with UAC
     // off are administrators everywhere anyway.
-    private static Process? Start(string command, HookKind kind)
+    private static StartedHook? Start(string command, HookKind kind)
     {
         var info = StartInfo(command);
         try
         {
             if (!Account.IsCurrentProcessUacElevated)
             {
-                return Process.Start(info);
+                return Process.Start(info) is { } process ? new StartedHook(process, null) : null;
             }
 
-            if (UnelevatedProcess.TryStart(info.FileName, info.Arguments, out var process))
+            if (UnelevatedProcess.TryStart(info.FileName, info.Arguments, out var handle))
             {
-                return process;
+                return new StartedHook(null, handle);
             }
 
             AuditLog.Warning(AuditEvent.HookFailed, $"Skipped the {kind} command: hooks don't run as administrator, and no unelevated Explorer runs as you to start it with.");
@@ -67,6 +68,18 @@ internal static class Hooks
         {
             AuditLog.Warning(AuditEvent.HookFailed, $"The {kind} command couldn't start: {e.Message}");
             return null;
+        }
+    }
+
+    // Started by Process.Start, or as a process handle by UnelevatedProcess.
+    private sealed class StartedHook(Process? process, SafeProcessHandle? handle) : IDisposable
+    {
+        public bool WaitForExit(TimeSpan timeout) => process?.WaitForExit(timeout) ?? UnelevatedProcess.WaitForExit(handle!, timeout);
+
+        public void Dispose()
+        {
+            process?.Dispose();
+            handle?.Dispose();
         }
     }
 }
