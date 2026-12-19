@@ -33,6 +33,7 @@ Goal: switch between signed-in Windows accounts in one click, with no password p
 | `userhop remove <user>`, alias `forget` | The caller | Deletes the shortcut and the saved password; without an installation, only the saved password |
 | `userhop password <user>` | The caller | Asks for and stores a new password |
 | `userhop status` | Anyone | Checks the installation; elevated, also checks each saved password |
+| `userhop update` | Anyone | Asks GitHub's API for the latest release (WinHTTP, the system proxy) and says whether it's newer; the window's More > Check for updates does the same. UserHop's only network access, and only on request |
 | `userhop to <user> [--save] [--timing] [--password <pw> \| -]`, alias `hop` | The caller | Switches through the caller's task; shortcuts run `hop <SID>`, an argument kept stable so taskbar pins keep working. Without a hop set up, or with `--password` or `--save`, switches as administrator like `tscon`, no install needed: with the administrator's saved password, or one given now; `--save` saves it; `-` reads it from piped input or an unechoed prompt. Without an admin terminal it elevates itself (`UserHopW.exe` from an installation that has it) with `once <SID>`, which asks for the password itself |
 | `UserHop.exe to <user>` | The caller | The same from your own shortcuts and scripts, with no console window (`UserHopW.exe` on Windows before 11 24H2); errors show in a dialog |
 | `userhop hotkey <user> <keys \| none>` | The caller | Sets the hotkey on the Start menu shortcut (also `add --hotkey`) |

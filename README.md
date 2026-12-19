@@ -29,7 +29,7 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
 
 UserHop isn't code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To check that a file was built by this repo's release workflow, run `gh attestation verify <file> --repo VoronFX/user-hop`.
 
-Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer UserHop and choose **Update**; your hops, shortcuts and saved passwords are kept. To install from an administrator terminal instead, run `.\UserHop-<version>-win-x64.exe install --add-to-path`.
+Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer UserHop and choose **Update**; your hops, shortcuts and saved passwords are kept. **More** > **Check for updates** in the UserHop window tells you when a newer version is out. To install from an administrator terminal instead, run `.\UserHop-<version>-win-x64.exe install --add-to-path`.
 
 On Windows 10, and Windows 11 before 24H2, install also adds `UserHopW.exe`, the same program built as a windowed app, which shortcuts and hotkeys run: those Windows versions would open a console window for `UserHop.exe`. There, the downloaded file shows a console window for a moment whenever it runs without a terminal: when you open it, and at each of its administrator prompts.
 
@@ -72,6 +72,7 @@ userhop password <user>             Update the saved password of <user>.
 userhop hotkey <user> <keys | none> Set or remove the hotkey of your hop to <user>.
 userhop hook <prehop | posthop> <command | none> [--to <user>]
                                     Set or remove a command run before or after switching.
+userhop update                      Ask GitHub whether a newer version is out.
 ```
 
 With UserHop installed, run `add`, `remove` and `hotkey` in a terminal without administrator rights: run as administrator, UserHop doesn't change files in your own folders, because other programs could redirect them. Accounts that always run as administrator, with UAC off, aren't affected. `userhop help` explains each option.
@@ -93,7 +94,7 @@ A hop starts your task, which connects the other account's session to your scree
 - The installed files are in Program Files, where only administrators can write. The native build doesn't load code from .NET environment variables, which any program running as you could set.
 - Over Remote Desktop, a hop can bring in an account that isn't allowed to connect remotely: Windows doesn't check Remote Desktop Users when a session moves. The hop still needs that account's password.
 - Hops are logged in the Application event log under the "UserHop" source.
-- UserHop doesn't connect to the internet and sends nothing anywhere: no telemetry, no update checks.
+- UserHop connects to the internet only when you ask it to check for updates (**More** > **Check for updates** in its window, or `userhop update`): it asks GitHub for the latest version number. GitHub sees your IP address and UserHop's version; nothing else is sent, and there's no telemetry.
 - To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Uninstall

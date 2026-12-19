@@ -36,12 +36,12 @@ internal static class Program
                 return Commands.Run(command, Console.Out);
             }
 
-            // From a shortcut or script: status and help show their text in a dialog, the rest only errors.
-            if (command.Verb is CliVerb.Status or CliVerb.Help)
+            // From a shortcut or script: status, update and help show their text in a dialog, the rest only errors.
+            if (command.Verb is CliVerb.Status or CliVerb.Update or CliVerb.Help)
             {
                 using var text = new StringWriter();
                 var result = Commands.Run(command, text);
-                Dialogs.Information(command.Verb == CliVerb.Status ? "UserHop status" : $"UserHop {AppVersion.Text}", text.ToString());
+                Dialogs.Information(command.Verb switch { CliVerb.Status => "UserHop status", CliVerb.Update => "UserHop update", _ => $"UserHop {AppVersion.Text}" }, text.ToString());
                 return result;
             }
 

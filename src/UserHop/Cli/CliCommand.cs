@@ -12,6 +12,7 @@ internal enum CliVerb
     Password,
     Hotkey,
     Hook,
+    Update,
 }
 
 internal sealed record CliCommand(
@@ -53,6 +54,8 @@ internal sealed record CliCommand(
           userhop hook <prehop | posthop> <command | none> [--to <user>]
                                               Set or remove a command run before or after switching, without admin
                                               rights: for every hop, or with --to only for hops to <user>.
+          userhop update                      Ask GitHub whether a newer version is out. UserHop connects to the
+                                              internet only for this, and for Check for updates in its window.
           userhop help                        Show this help.
         """;
 
@@ -76,6 +79,7 @@ internal sealed record CliCommand(
             ["uninstall"] => new CliCommand(CliVerb.Uninstall),
             ["remove" or "forget", var user] when IsUserName(user) => new CliCommand(CliVerb.Remove, user),
             ["status"] => new CliCommand(CliVerb.Status),
+            ["update"] => new CliCommand(CliVerb.Update),
             ["password", var user] when IsUserName(user) => new CliCommand(CliVerb.Password, user),
             ["hook", var kind, var command] => ParseHook(kind, command, null, args),
             ["hook", var kind, var command, "--to", var user] when IsUserName(user) => ParseHook(kind, command, user, args),

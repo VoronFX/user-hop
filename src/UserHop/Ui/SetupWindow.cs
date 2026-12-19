@@ -84,7 +84,7 @@ internal static class SetupWindow
             return null;
         })).ToList();
         buttons.Add(new("Add a hop\nEnter another account's password once; switching there won't ask again", _ => ChooseTarget(config)));
-        buttons.Add(new(HopRecords.List().Count > 0 ? "More\nChange or remove a hop, uninstall" : "More\nUninstall", _ => More(config)));
+        buttons.Add(new(HopRecords.List().Count > 0 ? "More\nChange or remove a hop, check for updates, uninstall" : "More\nCheck for updates, uninstall", _ => More(config)));
         return new WizardPage
         {
             Instruction = hops.Count == 0 ? "Set up your first hop" : "Switch to another account",
@@ -104,6 +104,7 @@ internal static class SetupWindow
             buttons.Add(new("Change or remove a hop", _ => ChooseHop(config)));
         }
 
+        buttons.Add(new("Check for updates\nAsks GitHub for the latest version; UserHop connects nowhere else", _ => CheckForUpdates(config)));
         buttons.Add(new("Uninstall UserHop\nRemove it for every account on this PC", _ => ConfirmUninstall(config, back: () => More(config)), NeedsElevation: true));
         return new WizardPage
         {
@@ -112,6 +113,50 @@ internal static class SetupWindow
             Buttons = buttons,
             Back = () => Home(config),
         };
+    }
+
+    private static WizardPage CheckForUpdates(HopConfig config)
+    {
+        UpdateStatus update;
+        try
+        {
+            update = UpdateCheck.Check();
+        }
+        catch (UserHopException e)
+        {
+            return new WizardPage
+            {
+                Icon = TdWarningIcon,
+                Instruction = "Couldn't check for updates",
+                Content = e.Message,
+                CommonButtons = TdcbfOkButton,
+                Back = () => More(config),
+            };
+        }
+
+        return update.IsNewer
+            ? new WizardPage
+            {
+                Instruction = $"UserHop {AppVersion.Format(update.Latest)} is out",
+                Content = $"You have {AppVersion.Text}. Download the new version, open it and choose Update. Hops, shortcuts and saved passwords are kept.",
+                Buttons =
+                [
+                    new("Open the download page", choice =>
+                    {
+                        _ = Process.Start(new ProcessStartInfo(update.PageUrl) { UseShellExecute = true });
+                        return null;
+                    }),
+                ],
+                Back = () => More(config),
+            }
+            : new WizardPage
+            {
+                Icon = TdInformationIcon,
+                Instruction = "UserHop is up to date",
+                Content = $"{AppVersion.Text} is the latest version.",
+                CommonButtons = TdcbfOkButton,
+                Back = () => More(config),
+            };
     }
 
     private static WizardPage ChooseTarget(HopConfig config)

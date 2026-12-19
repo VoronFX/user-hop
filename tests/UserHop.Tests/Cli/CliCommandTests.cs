@@ -10,6 +10,7 @@ public sealed class CliCommandTests
     [InlineData(CliVerb.Add, "bob", "add", "bob")]
     [InlineData(CliVerb.Remove, "bob", "remove", "bob")]
     [InlineData(CliVerb.Status, null, "status")]
+    [InlineData(CliVerb.Update, null, "update")]
     [InlineData(CliVerb.Remove, "bob", "forget", "bob")]
     [InlineData(CliVerb.Hop, "bob", "to", "bob")]
     [InlineData(CliVerb.Hop, "bob", "hop", "bob")]

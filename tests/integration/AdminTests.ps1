@@ -136,6 +136,23 @@ try {
         Assert-Output $help 'Usage:'
     }
 
+    # Needs the internet. Shared networks such as CI runners' can hit GitHub's limit for anonymous requests.
+    Invoke-Test 'update asks GitHub for the latest version, from a terminal and from the window' {
+        $result = Invoke-Cli @('update')
+        if ($result.Output -match 'limiting requests') { Skip-Test 'GitHub is limiting requests from this network' }
+        Assert-ExitCode $result 0
+        Assert-Output $result 'is the latest version|is out; you have'
+        Assert-DesktopSession
+        $process = Start-Process $script:InstalledApp -PassThru
+        try {
+            $isThis = { param($w) $w.Current.ProcessId -eq $process.Id }
+            Invoke-Button (Wait-Page $isThis 'Add a hop') 'More'
+            Invoke-Button (Wait-Page $isThis 'Uninstall UserHop') 'Check for updates'
+            $null = Wait-Page $isThis 'is up to date|is out'
+        }
+        finally { if (-not $process.HasExited) { $process.Kill() } }
+    }
+
     Invoke-Test 'the release copy offers reinstall or update by the installed version, and only the installed one when that''s newer' {
         Assert-DesktopSession
         $entry = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\UserHop'
