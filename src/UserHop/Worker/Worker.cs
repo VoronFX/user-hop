@@ -182,7 +182,6 @@ internal static class Worker
         }
     }
 
-    // Errors after the console leaves for the sign-in screen have nowhere to show; the event log has them.
     private static void SignIn(IWorkerUi ui, Account caller, Account target, uint callerSession, string reason, StageTimer timer)
     {
         using var password = AcceptedPassword(ui, caller, target);

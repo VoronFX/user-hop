@@ -81,13 +81,27 @@ internal static class AutoSignIn
 
     // From the console: sends it to the sign-in screen, where UserHopSignIn.dll signs the target in with the
     // password, which Windows has accepted. The reason completes "<target> ...". Returns whether they signed in.
+    // Errors after the console has left are only logged: the caller's session is off screen, so a message
+    // would wait there unseen.
     public static bool SignIn(Account caller, Account target, uint callerSession, string reason, SecretBuffer password, StageTimer timer)
     {
         var fits = SignInRequest.Fits(target, password.Length);
         using var offer = fits ? SignInOffer.TryOpen() : null;
         Sessions.ShowSignInScreen(callerSession, target, reason);
         timer.Mark("sign-in screen");
-        var outcome = offer?.Send(target, password, callerSession);
+        SignInOutcome? outcome;
+        try
+        {
+            outcome = offer?.Send(target, password, callerSession);
+        }
+#pragma warning disable CA1031 // Logged: nobody on screen can see a message from here.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            AuditLog.Error(AuditEvent.HopFailed, $"{caller.QualifiedName} went to the sign-in screen because {target.QualifiedName} {reason}, and signing them in failed: {e}");
+            return false;
+        }
+
         timer.Mark("sign-in");
         var why = outcome switch
         {
