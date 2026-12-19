@@ -57,6 +57,12 @@ internal static class Commands
                     ? $"UserHop {AppVersion.Format(update.Latest)} is out; you have {AppVersion.Text}. Download it from {update.PageUrl}, open it and choose Update. Hops, shortcuts and saved passwords are kept."
                     : $"UserHop {AppVersion.Text} is the latest version.");
                 return 0;
+            case CliVerb.SignIn when command.TurnOn:
+                AutoSignIn.TurnOn(HopConfig.LoadInstalled(), output);
+                return 0;
+            case CliVerb.SignIn:
+                AutoSignIn.TurnOff(output);
+                return 0;
             default:
                 output.WriteLine($"UserHop {AppVersion.Text}");
                 output.WriteLine(CliCommand.Usage);

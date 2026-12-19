@@ -52,6 +52,19 @@ internal static class StatusReport
             output.WriteLine(kind == TaskKind.System ? "Your hop task runs as SYSTEM." : "Your hop task runs as you, elevated.");
         }
 
+        if (AutoSignIn.IsOn)
+        {
+            output.WriteLine("Automatic sign-in is on.");
+            if (!File.Exists(config.SignInProviderPath))
+            {
+                problems.Add($"Automatic sign-in is on, but {config.SignInProviderPath} is missing. An admin can fix it by installing UserHop again.");
+            }
+        }
+        else
+        {
+            output.WriteLine("Automatic sign-in is off; an admin can turn it on with 'userhop sign-in on'.");
+        }
+
         using var passwordless = Registry.LocalMachine.OpenSubKey(PasswordlessKeyPath);
         if (passwordless?.GetValue("DevicePasswordLessBuildVersion") is 2)
         {

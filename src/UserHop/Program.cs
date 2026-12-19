@@ -114,6 +114,7 @@ internal static class Program
     private static string ErrorTitle(string[] args) => args switch
     {
         ["install", ..] => "UserHop couldn't be installed",
+        ["sign-in", ..] => "UserHop couldn't change automatic sign-in",
         ["uninstall"] => "UserHop couldn't be uninstalled",
         [HopTask.RegisterVerb, ..] => "UserHop couldn't set up your hops",
         ["add" or "password" or Commands.SavePasswordVerb, ..] => "UserHop couldn't save the password",

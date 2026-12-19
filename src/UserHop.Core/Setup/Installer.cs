@@ -53,6 +53,7 @@ internal static class Installer
         }
 
         scheduler.DeleteFolder(TaskDefinition.FolderName);
+        AutoSignIn.Unregister();
         HopConfig.Delete();
         UninstallEntry.Delete();
         AuditLog.Unregister();

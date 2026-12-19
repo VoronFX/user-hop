@@ -848,6 +848,10 @@ foreach (`$name in @($nameList)) { foreach (`$folder in `$folders) { Remove-Item
 "@
 }
 
+# Where automatic sign-in registers UserHop's credential provider.
+$script:SignInProviderKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\{D42DEC71-630B-4532-A4AF-2C4570016ACC}'
+$script:SignInClassKey = 'HKLM:\SOFTWARE\Classes\CLSID\{D42DEC71-630B-4532-A4AF-2C4570016ACC}'
+
 # UserHop.exe in the release folder, and where install puts it. Shortcuts, the jump list and the tasks
 # run $InstalledApp: UserHopW.exe where install adds it (Windows before 11 24H2, or when a test run asks
 # with USERHOP_TEST_WINDOWED_COPY=1), otherwise UserHop.exe.

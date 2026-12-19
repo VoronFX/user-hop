@@ -138,6 +138,13 @@ internal static class SetupWindow
             buttons.Add(new("Change or remove a hop", _ => ChooseHop(config)));
         }
 
+        buttons.Add(AutoSignIn.IsOn
+            ? new("Turn off automatic sign-in\nHops to accounts that aren't signed in will show their tile on the sign-in screen", choice =>
+            {
+                _ = RunElevated("sign-in off");
+                return Manage(config);
+            }, NeedsElevation: true)
+            : new("Turn on automatic sign-in\nHops to accounts that aren't signed in sign them in", _ => ConfirmSignIn(config), NeedsElevation: true));
         buttons.Add(new("Check for updates\nAsks GitHub for the latest version; UserHop connects nowhere else", _ => CheckForUpdates(config)));
         buttons.Add(new("Uninstall UserHop\nRemove it for every account on this PC", _ => ConfirmUninstall(config, back: () => Manage(config)), NeedsElevation: true));
         return new WizardPage
@@ -148,6 +155,15 @@ internal static class SetupWindow
             Back = () => Home(config),
         };
     }
+
+    private static WizardPage ConfirmSignIn(HopConfig config) => new()
+    {
+        Instruction = "Turn on automatic sign-in?",
+        Content = "A hop to an account that isn't signed in then signs it in with the saved password, instead of stopping at its tile on the sign-in screen. "
+            + "For this, Windows' sign-in screen loads a small part of UserHop, which does nothing unless a hop asks. This applies to every account on this PC.",
+        Buttons = [new("Turn on", _ => RunElevated("sign-in on") ? Manage(config) : ConfirmSignIn(config), NeedsElevation: true)],
+        Back = () => Manage(config),
+    };
 
     private static WizardPage CheckForUpdates(HopConfig config) => new()
     {

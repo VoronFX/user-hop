@@ -13,6 +13,7 @@ internal enum CliVerb
     Hotkey,
     Hook,
     Update,
+    SignIn,
 }
 
 internal sealed record CliCommand(
@@ -26,7 +27,8 @@ internal sealed record CliCommand(
     bool Timing = false,
     bool AddToPath = false,
     string? Password = null,
-    bool Save = false)
+    bool Save = false,
+    bool TurnOn = false)
 {
     public const string Usage = """
         Usage:
@@ -54,6 +56,9 @@ internal sealed record CliCommand(
           userhop hook <prehop | posthop> <command | none> [--to <user>]
                                               Set or remove a command run before or after switching, without admin
                                               rights: for every hop, or with --to only for hops to <user>.
+          userhop sign-in <on | off>          Turn automatic sign-in on or off for this PC (run as administrator).
+                                              When on, a hop to an account that isn't signed in signs it in with
+                                              the saved password, instead of showing its tile on the sign-in screen.
           userhop update                      Ask GitHub whether a newer version is out. UserHop connects to the
                                               internet only for this, and for Check for updates in its window.
           userhop help                        Show this help.
@@ -80,6 +85,8 @@ internal sealed record CliCommand(
             ["remove" or "forget", var user] when IsUserName(user) => new CliCommand(CliVerb.Remove, user),
             ["status"] => new CliCommand(CliVerb.Status),
             ["update"] => new CliCommand(CliVerb.Update),
+            ["sign-in", "on"] => new CliCommand(CliVerb.SignIn, TurnOn: true),
+            ["sign-in", "off"] => new CliCommand(CliVerb.SignIn),
             ["password", var user] when IsUserName(user) => new CliCommand(CliVerb.Password, user),
             ["hook", var kind, var command] => ParseHook(kind, command, null, args),
             ["hook", var kind, var command, "--to", var user] when IsUserName(user) => ParseHook(kind, command, user, args),

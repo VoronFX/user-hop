@@ -59,6 +59,17 @@ public sealed class CliCommandTests
         Assert.Equal(addToPath, CliCommand.Parse(args).AddToPath);
 
     [Theory]
+    [InlineData(true, "sign-in", "on")]
+    [InlineData(false, "sign-in", "off")]
+    public void ParsesSignIn(bool turnOn, params string[] args)
+    {
+        var parsed = CliCommand.Parse(args);
+
+        Assert.Equal(CliVerb.SignIn, parsed.Verb);
+        Assert.Equal(turnOn, parsed.TurnOn);
+    }
+
+    [Theory]
     [InlineData(HookKind.PreHop, "taskkill /im app.exe", null, "hook", "prehop", "taskkill /im app.exe")]
     [InlineData(HookKind.PostHop, null, null, "hook", "posthop", "none")]
     [InlineData(HookKind.PreHop, "pause-music.cmd", "bob", "hook", "prehop", "pause-music.cmd", "--to", "bob")]
@@ -110,6 +121,8 @@ public sealed class CliCommandTests
     [InlineData("add", "bob", "--hotkey")]
     [InlineData("add", "bob", "--hotkey", "H")]
     [InlineData("add", "bob", "--hotkey", "Ctrl+Alt+1", "--hotkey", "Ctrl+Alt+2")]
+    [InlineData("sign-in")]
+    [InlineData("sign-in", "yes")]
     [InlineData("hotkey", "bob")]
     [InlineData("hotkey", "bob", "Shift+H")]
     [InlineData("hook", "prehop")]

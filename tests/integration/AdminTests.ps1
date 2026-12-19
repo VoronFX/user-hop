@@ -91,6 +91,7 @@ try {
         foreach ($file in @($script:InstalledProgram, $script:InstalledApp) | Select-Object -Unique) { Assert-True (Test-Path $file) "$file" }
         if (-not $script:WindowedCopy) { Assert-True (-not (Test-Path (Join-Path $script:InstallDirectory 'UserHopW.exe'))) 'no windowed copy on this Windows' }
         Assert-True (Test-Path (Join-Path $script:InstallDirectory 'UserHopSignIn.dll')) 'UserHopSignIn.dll'
+        Assert-True (-not (Test-Path $script:SignInProviderKey)) 'automatic sign-in off after install'
         Assert-Equal $script:InstallDirectory (Get-ItemProperty 'HKLM:\SOFTWARE\UserHop').InstallDirectory 'InstallDirectory'
         $secrets = (Get-Acl 'HKLM:\SOFTWARE\UserHop\Secrets').Sddl
         Assert-True ($secrets -match 'D:PA?I?\(A;CI;KA;;;SY\)\(A;CI;KA;;;BA\)$') "Secrets readable only by SYSTEM and Administrators, got $secrets"
@@ -114,6 +115,26 @@ try {
         $result = Invoke-Cli @('status')
         Assert-Output $result 'is installed in'
         Assert-True ($result.Output -notmatch 'is missing from|Non-admin accounts can change') "no installation problems, got:`n$($result.Output)"
+    }
+
+    # Left on, so the uninstall test checks it's unregistered.
+    Invoke-Test 'sign-in on registers UserHop''s credential provider, and off unregisters it' {
+        if (Test-UacElevated) {
+            $refused = Invoke-Unelevated @('sign-in', 'on')
+            Assert-ExitCode $refused 1
+            Assert-Output $refused 'Run as administrator'
+        }
+
+        Assert-ExitCode (Invoke-Cli @('sign-in', 'on')) 0
+        $server = Get-Item "$script:SignInClassKey\InprocServer32"
+        Assert-Equal (Join-Path $script:InstallDirectory 'UserHopSignIn.dll') $server.GetValue('') 'the registered DLL'
+        Assert-Equal 'Apartment' $server.GetValue('ThreadingModel') 'ThreadingModel'
+        Assert-True (Test-Path $script:SignInProviderKey) 'the credential provider entry'
+        Assert-Output (Invoke-Cli @('status')) 'Automatic sign-in is on'
+
+        Assert-ExitCode (Invoke-Cli @('sign-in', 'off')) 0
+        Assert-True (-not (Test-Path $script:SignInProviderKey) -and -not (Test-Path $script:SignInClassKey)) 'the registration to be gone'
+        Assert-ExitCode (Invoke-Cli @('sign-in', 'on')) 0
     }
 
     # One UserHop.exe serves terminals and shortcuts; Windows before 11 24H2 gets UserHopW.exe for the latter.
@@ -324,7 +345,7 @@ try {
         Assert-ExitCode $result 0
         Assert-Output $result 'Hop shortcuts stay'
         Assert-True (-not (Get-HopTask $me)) 'the task to be gone'
-        foreach ($key in 'HKLM:\SOFTWARE\UserHop', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\UserHop', 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\UserHop') {
+        foreach ($key in 'HKLM:\SOFTWARE\UserHop', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\UserHop', 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\UserHop', $script:SignInProviderKey, $script:SignInClassKey) {
             Assert-True (-not (Test-Path $key)) "$key to be gone"
         }
 
