@@ -89,7 +89,7 @@ A hop starts your task, which connects the other account's session to your scree
 
 ### Security
 
-- A program running as you can start a hop or a password prompt, but it can't read saved passwords.
+- A program running as you can start a hop or a password prompt, but it can't read saved passwords, and hooks don't run as administrator. Used without installing, UserHop is only as safe as the folder its file is in: a program that replaces it there runs as administrator at your next approval.
 - The installed files are in Program Files, where only administrators can write. The native build doesn't load code from .NET environment variables, which any program running as you could set.
 - Over Remote Desktop, a hop can bring in an account that isn't allowed to connect remotely: Windows doesn't check Remote Desktop Users when a session moves. The hop still needs that account's password.
 - Hops are logged in the Application event log under the "UserHop" source.
