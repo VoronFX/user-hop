@@ -4,6 +4,8 @@ One-click switch between Windows user accounts, no password prompt.
 
 Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the other account's password once, then switches straight to that account's desktop from a Start menu shortcut, a hotkey or the taskbar. There's no UAC prompt and no background service.
 
+![Desktop shortcuts "Switch to Kids" and "Switch to Work", each with that account's picture](docs/images/shortcuts.png)
+
 - **Switch from anywhere:** a "Switch to *name*" shortcut in Start (optionally on the desktop), with that account's picture as its icon. Pin it, give it a hotkey, or right-click the pinned UserHop app for a "Switch to" list.
 - **Any account that knows a password can hop.** Knowing the other account's password is the permission. Standard (non-admin) accounts can hop too, after an admin approves it once.
 - **Over Remote Desktop:** a hop moves the other account's session, unlocked, into your Remote Desktop window.
@@ -11,7 +13,6 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
 - **One file:** a single NativeAOT `UserHop.exe` of about 5 MB that works installed or straight from Downloads. No .NET runtime, no service.
 - **Hooks:** run your own command before or after a hop, for example to pause music.
 
-![The UserHop window, with hops to two accounts](docs/images/window.png)
 
 ## Requirements
 
@@ -43,6 +44,8 @@ Each account sets up its own hops:
 "Switch to *name*" is now in Start, and UserHop lists it at the top. To add a hotkey, open the shortcut's file location, then **Properties** > **Shortcut key**, or run `userhop hotkey <user> Ctrl+Alt+H`.
 
 To switch both ways, set up a hop from each account.
+
+![The UserHop window, with hops to two accounts](docs/images/window.png)
 
 ## Use it without installing
 
