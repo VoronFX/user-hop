@@ -333,6 +333,27 @@ try {
         Assert-True (@(Get-UserHopEvents $since | Where-Object { $_.Id -eq 1002 -and $_.Message -match 'not shown' }).Count -gt 0) 'the error logged as not shown'
     }
 
+    # The target's session keeps the name it signed in with, and Windows checks a password given for it
+    # against that name; SYSTEM's switch checks none.
+    Invoke-SwitchTest 'after the target is renamed while signed in, a SYSTEM task switches and a user task shows the sign-in screen' {
+        $session = Get-TargetSession
+        Rename-LocalUser -Name $Target -NewName 'UhRenamedTarget'
+        try {
+            Invoke-Hop
+            Assert-Switched $session
+            Set-TaskKind 'user'
+            $since = Get-Date
+            Invoke-Hop
+            $deadline = (Get-Date).AddSeconds(15)
+            while ((Get-ConsoleSession) -eq $mySession -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+            $console = Get-ConsoleSession
+            Restore-Console
+            Assert-True ($console -ne $mySession -and $console -ne $session) "the sign-in screen on screen, got session $console"
+            Assert-True (@(Get-UserHopEvents $since | Where-Object { $_.Id -eq 1001 -and $_.Message -match 'renamed' }).Count -gt 0) 'event 1001 naming the rename'
+        }
+        finally { Rename-LocalUser -Name 'UhRenamedTarget' -NewName $Target }
+    }
+
     Invoke-SwitchTest 'a hop to a signed-out account shows the sign-in screen, from either task kind' {
         Set-TaskKind 'user'
         $script:SignedOut = New-TestAccount 'UhTestOut'

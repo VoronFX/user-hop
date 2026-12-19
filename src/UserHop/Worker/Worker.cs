@@ -125,14 +125,16 @@ internal static class Worker
     {
         var targetSession = Sessions.FindSessionOf(target);
         timer.Mark("find session");
-        if (targetSession is not { } sessionId)
+        var checksPassword = !runningAsSystem || callerSession != Sessions.ConsoleSessionId;
+        if (Sessions.SignInScreenReason(targetSession, target, checksPassword) is { } reason)
         {
-            Sessions.ShowSignInScreen(callerSession, target);
+            Sessions.ShowSignInScreen(callerSession, target, reason);
             AuditLog.Information(
-                AuditEvent.HoppedToSignInScreen,
-                $"{caller.QualifiedName} went to the sign-in screen because {target.QualifiedName} isn't signed in.");
+                AuditEvent.HoppedToSignInScreen, $"{caller.QualifiedName} went to the sign-in screen because {target.QualifiedName} {reason}.");
             return;
         }
+
+        var sessionId = targetSession!.Value;
 
         var password = ReadStored(caller, target);
         try

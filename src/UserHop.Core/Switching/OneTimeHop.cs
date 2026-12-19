@@ -82,13 +82,15 @@ internal static class OneTimeHop
         }
 
         timer.Mark("checks");
-        if (targetSession is not { } sessionId)
+        if (Sessions.SignInScreenReason(targetSession, target, checksPassword: true) is { } notReachable)
         {
-            Sessions.ShowSignInScreen(currentSession, target);
+            Sessions.ShowSignInScreen(currentSession, target, notReachable);
             AuditLog.Information(
-                AuditEvent.HoppedToSignInScreen, $"{approver.QualifiedName} went to the sign-in screen because {target.QualifiedName} isn't signed in.");
+                AuditEvent.HoppedToSignInScreen, $"{approver.QualifiedName} went to the sign-in screen because {target.QualifiedName} {notReachable}.");
             return OneTimeResult.SignInScreen;
         }
+
+        var sessionId = targetSession!.Value;
 
         int? error;
         var how = "with a password given for it";

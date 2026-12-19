@@ -192,6 +192,41 @@ internal static unsafe partial class NativeMethods
         public char* ScriptPath;
     }
 
+    // LSA logon sessions
+    [StructLayout(LayoutKind.Sequential)]
+    public struct LsaUnicodeString
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public char* Buffer;
+
+        public override readonly string ToString() => Buffer is null ? string.Empty : new string(Buffer, 0, Length / sizeof(char));
+    }
+
+    // The start of SECURITY_LOGON_SESSION_DATA, up to the fields UserHop reads.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SecurityLogonSessionData
+    {
+        public uint Size;
+        public uint LogonIdLowPart;
+        public int LogonIdHighPart;
+        public LsaUnicodeString UserName;
+        public LsaUnicodeString LogonDomain;
+        public LsaUnicodeString AuthenticationPackage;
+        public uint LogonType;
+        public uint Session;
+        public nint Sid;
+    }
+
+    [LibraryImport("secur32.dll")]
+    public static partial int LsaEnumerateLogonSessions(out uint count, out nint logonIds);
+
+    [LibraryImport("secur32.dll")]
+    public static partial int LsaGetLogonSessionData(nint logonId, out SecurityLogonSessionData* data);
+
+    [LibraryImport("secur32.dll")]
+    public static partial int LsaFreeReturnBuffer(nint buffer);
+
     [LibraryImport("netapi32.dll")]
     public static partial int NetUserEnum(char* serverName, int level, int filter, out nint buffer, int preferredMaxLength, out int entriesRead, out int totalEntries, ref uint resumeHandle);
 
