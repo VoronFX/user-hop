@@ -7,7 +7,7 @@ namespace UserHop;
 // Automatic sign-in: a hop to an account that isn't signed in signs it in at the sign-in screen, through
 // UserHopSignIn.dll, a credential provider that LogonUI loads. Install copies the DLL; an administrator turns
 // automatic sign-in on for the PC, which registers it with Windows, and off, which unregisters it.
-internal static class AutoSignIn
+internal static partial class AutoSignIn
 {
     public const string ProviderFileName = "UserHopSignIn.dll";
 
@@ -22,6 +22,9 @@ internal static class AutoSignIn
     // accounts can't learn the name in time to take it.
     private const string RequestKeyPath = HopConfig.KeyPath + @"\SignIn";
     private const string RequestKeySddl = "D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)";
+
+    private const string PoliciesKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
+    private const string PasswordlessKeyPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device";
 
     public static bool IsOn
     {
@@ -77,6 +80,25 @@ internal static class AutoSignIn
         RequireElevation();
         Unregister();
         output.WriteLine("Automatic sign-in is off: a hop to an account that isn't signed in shows its tile on the sign-in screen.");
+    }
+
+    // Why Windows' own policies rule out signing the target in with a password, completing "<target> isn't
+    // signed in, and ...", or null. Windows refuses password logons under the smart card policy anyway, but
+    // enforces "Only allow Windows Hello sign-in" just by hiding password sign-in on the sign-in screen.
+    public static string? PolicyBlocking(Account target)
+    {
+        using (var policies = Registry.LocalMachine.OpenSubKey(PoliciesKeyPath))
+        {
+            if (policies?.GetValue("scforceoption") is 1)
+            {
+                return "a policy requires Windows Hello for Business or a smart card to sign in";
+            }
+        }
+
+        using var passwordless = Registry.LocalMachine.OpenSubKey(PasswordlessKeyPath);
+        return passwordless?.GetValue("DevicePasswordLessBuildVersion") is 2 && IsMicrosoftAccount(target)
+            ? "Windows allows only Windows Hello sign-in for Microsoft accounts like theirs"
+            : null;
     }
 
     // From the console: sends it to the sign-in screen, where UserHopSignIn.dll signs the target in with the
@@ -150,4 +172,28 @@ internal static class AutoSignIn
 
     private static string BuildName(Architecture architecture) => architecture == Architecture.Arm64 ? "win-arm64" : "win-x64";
 
+    // A local account linked to a Microsoft account.
+    private static unsafe bool IsMicrosoftAccount(Account account)
+    {
+        if (!string.Equals(account.Domain, Environment.MachineName, StringComparison.OrdinalIgnoreCase)
+            || NetUserGetInfo(null, account.Name, 24, out var info) != 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            return *(int*)info != 0;
+        }
+        finally
+        {
+            _ = NetApiBufferFree(info);
+        }
+    }
+
+    [LibraryImport("netapi32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int NetUserGetInfo(string? server, string user, int level, out nint info);
+
+    [LibraryImport("netapi32.dll")]
+    private static partial int NetApiBufferFree(nint buffer);
 }

@@ -130,8 +130,13 @@ internal static class Worker
         {
             if (targetSession is null && callerSession == Sessions.ConsoleSessionId && AutoSignIn.IsOnForThisProgram)
             {
-                SignIn(ui, caller, target, callerSession, reason, timer);
-                return;
+                if (AutoSignIn.PolicyBlocking(target) is not { } policy)
+                {
+                    SignIn(ui, caller, target, callerSession, reason, timer);
+                    return;
+                }
+
+                reason += $", and {policy}";
             }
 
             Sessions.ShowSignInScreen(callerSession, target, reason);

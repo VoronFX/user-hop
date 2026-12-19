@@ -107,6 +107,16 @@ static bool ReadPipePath(wchar_t* path, size_t capacity)
     return swprintf_s(path, capacity, L"\\\\.\\pipe\\%s", name) > 0;
 }
 
+// "Interactive logon: Require Windows Hello for Business or smart card". Windows refuses password logons then
+// anyway; checking first keeps the provider from trying.
+static bool RequiresSmartCardOrHello()
+{
+    DWORD value = 0;
+    DWORD size = sizeof(value);
+    return RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", L"scforceoption", RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS
+        && value == 1;
+}
+
 static bool IsInConsoleSession()
 {
     DWORD session;
@@ -228,7 +238,7 @@ static void ReceiveRequest(Request& request)
 {
     request.Clear();
     wchar_t path[96];
-    if (!IsInConsoleSession() || !ReadPipePath(path, ARRAYSIZE(path)))
+    if (!IsInConsoleSession() || RequiresSmartCardOrHello() || !ReadPipePath(path, ARRAYSIZE(path)))
     {
         return;
     }

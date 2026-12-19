@@ -87,7 +87,12 @@ internal static class OneTimeHop
         {
             if (targetSession is null && currentSession == Sessions.ConsoleSessionId && AutoSignIn.IsOnForThisProgram)
             {
-                return SignIn(approver, target, notReachable, password, owner, save, timer);
+                if (AutoSignIn.PolicyBlocking(target) is not { } policy)
+                {
+                    return SignIn(approver, target, notReachable, password, owner, save, timer);
+                }
+
+                notReachable += $", and {policy}";
             }
 
             Sessions.ShowSignInScreen(currentSession, target, notReachable);
