@@ -25,10 +25,21 @@ internal static partial class Terminal
 
             // FreeConsole closes the console's handles but leaves their values as the standard handles. Windows
             // reuses those values for other objects, which Process.Start would then pass to the child, or fail on.
-            _ = FreeConsole();
-            foreach (var standardHandle in (ReadOnlySpan<int>)[StdInputHandle, StdOutputHandle, StdErrorHandle])
+            // Standard handles redirected to a file or pipe stay.
+            ReadOnlySpan<int> standardHandles = [StdInputHandle, StdOutputHandle, StdErrorHandle];
+            Span<bool> wasConsole = stackalloc bool[standardHandles.Length];
+            for (var i = 0; i < standardHandles.Length; i++)
             {
-                _ = SetStdHandle(standardHandle, 0);
+                wasConsole[i] = GetConsoleMode(GetStdHandle(standardHandles[i]), out _);
+            }
+
+            _ = FreeConsole();
+            for (var i = 0; i < standardHandles.Length; i++)
+            {
+                if (wasConsole[i])
+                {
+                    _ = SetStdHandle(standardHandles[i], 0);
+                }
             }
         }
 
@@ -51,6 +62,10 @@ internal static partial class Terminal
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetStdHandle(int handle, nint value);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetConsoleMode(nint handle, out uint mode);
 
     [LibraryImport("kernel32.dll")]
     private static partial uint GetFileType(nint file);
