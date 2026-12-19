@@ -703,8 +703,12 @@ function Test-Requester($Process, [string]$From) {
 function Wait-PasswordPrompt([string]$From = 'Worker') {
     $prompt = Find-Window $isPrompt -TimeoutSeconds $(if ($From -eq 'Worker') { 15 } else { 60 })
     Assert-True $prompt 'a password prompt'
-    Start-Sleep -Milliseconds 500
-    $prompts = @(Find-Windows $isPrompt)
+    # The first prompt after sign-in can replace its window while it starts, on Windows 10 at least.
+    $deadline = (Get-Date).AddSeconds(10)
+    do {
+        Start-Sleep -Milliseconds 500
+        $prompts = @(Find-Windows $isPrompt)
+    } while ($prompts.Count -eq 0 -and (Get-Date) -lt $deadline)
     Assert-Equal 1 $prompts.Count 'password prompts on screen'
     $owner = Get-ProcessInfo $prompts[0].Current.ProcessId
     $userHop = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'UserHop%.exe'" | ForEach-Object { "$($_.ProcessId) in session $($_.SessionId): $($_.CommandLine)" }) -join '; '
