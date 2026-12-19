@@ -1,0 +1,11 @@
+# The workflows pin actions to commit SHAs, which never move on their own; Dependabot proposes updates.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: monthly
