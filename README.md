@@ -45,7 +45,7 @@ Each account sets up its own hops:
 
 To switch both ways, set up a hop from each account.
 
-![The UserHop window, with hops to two accounts](docs/images/window.png)
+![The UserHop window, with hops to three accounts](docs/images/window.png)
 
 ## Use it without installing
 
