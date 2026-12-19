@@ -336,8 +336,16 @@ try {
     # The target's session keeps the name it signed in with, and Windows checks a password given for it
     # against that name; SYSTEM's switch checks none.
     Invoke-SwitchTest 'after the target is renamed while signed in, a SYSTEM task switches and a user task shows the sign-in screen' {
+        Set-TaskKind 'system'
         $session = Get-TargetSession
-        Rename-LocalUser -Name $Target -NewName 'UhRenamedTarget'
+        if (-not (Test-SavedPassword)) {
+            Invoke-Hop
+            Submit-PasswordPrompt -From Helper
+            Assert-Switched $session
+        }
+
+        Save-SignInScreen
+        Rename-TestAccount $Target 'UhRenamedTarget'
         try {
             Invoke-Hop
             Assert-Switched $session
@@ -351,10 +359,14 @@ try {
             Assert-True ($console -ne $mySession -and $console -ne $session) "the sign-in screen on screen, got session $console"
             Assert-True (@(Get-UserHopEvents $since | Where-Object { $_.Id -eq 1001 -and $_.Message -match 'renamed' }).Count -gt 0) 'event 1001 naming the rename'
         }
-        finally { Rename-LocalUser -Name 'UhRenamedTarget' -NewName $Target }
+        finally {
+            Restore-TestAccountName
+            Restore-SignInScreen
+        }
     }
 
     Invoke-SwitchTest 'a hop to a signed-out account shows the sign-in screen, from either task kind' {
+        Save-SignInScreen
         Set-TaskKind 'user'
         $script:SignedOut = New-TestAccount 'UhTestOut'
         $signedOut = $script:SignedOut
@@ -379,6 +391,7 @@ try {
         Assert-True (-not (Test-Path $hookFiles[1])) "the PostHop command for $Target not to run on another hop"
         Set-TaskKind 'user'
         Assert-ExitCode (Invoke-Request @('remove', $signedOut.Name)) 0
+        Restore-SignInScreen
     }
 
     Invoke-SwitchTest 'remove deletes the shortcut and the saved password' {
@@ -462,6 +475,8 @@ finally {
     Invoke-Cleanup 'delete the saved password from the tests without installing' { if (-not (Test-UserHopInstalled) -and (Test-SavedPassword)) { $null = Invoke-Cli @('forget', $Target) } }
     Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopInstalled) { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the test account' { if ($script:SignedOut) { Remove-TestAccount $script:SignedOut.Name } }
+    Invoke-Cleanup 'give the target back its name' { Restore-TestAccountName }
+    Invoke-Cleanup 'restore the sign-in screen''s selection' { Restore-SignInScreen }
     Invoke-Cleanup 'delete the test shortcuts' {
         $sids = @($targetSid) + @($script:SignedOut | Where-Object { $_ } | ForEach-Object Sid)
         $null = Remove-TestHops $sids @($Target, 'UhTestOut')

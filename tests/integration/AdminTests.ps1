@@ -60,8 +60,9 @@ function Get-JumpLists {
 
 function Test-JumpListHas([string]$Sid) { [bool](Get-JumpLists | Where-Object { $_.Contains("hop $Sid") }) }
 
-# The lists of pinned hop shortcuts, which end with "Open UserHop".
-function Get-HopJumpLists { Get-JumpLists | Where-Object { $_.Contains('Open UserHop') } }
+# The lists of this run's pinned hop shortcuts, which end with "Open UserHop"; lists left by an earlier
+# install on this account don't name this run's test accounts.
+function Get-HopJumpLists { Get-JumpLists | Where-Object { $_.Contains('Open UserHop') -and ($_.Contains("hop $($b.Sid)") -or $_.Contains("hop $($r.Sid)")) } }
 
 try {
     $b = New-TestAccount 'UhTestB' -Disabled
@@ -303,7 +304,8 @@ try {
         Assert-True (-not (Test-Path (Get-ShortcutPath $b.Name))) 'the shortcut to be gone'
         Assert-True ($null -eq (Get-HopRecord $b.Sid)) 'the hop record to be gone'
         Assert-True (-not (Test-JumpListHas $b.Sid)) "the jump list task for $($b.Name) to be gone"
-        Assert-Equal 1 @(Get-HopJumpLists).Count "jump lists of hop shortcuts, without $($b.Name)'s"
+        # Only the removed hop's own list switched to the one left.
+        Assert-Equal 0 @(Get-HopJumpLists).Count "$($b.Name)'s jump list to be gone"
     }
 
     Invoke-Test 'install over a running copy moves it aside' {

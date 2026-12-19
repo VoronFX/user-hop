@@ -864,6 +864,10 @@ function Test-UserHopInstalled { $null -ne (Get-ItemProperty 'HKLM:\SOFTWARE\Use
 
 $script:InstallMarker = 'HKLM:\SOFTWARE\UserHopTests'
 $script:RemoteDesktopUserMarker = 'HKLM:\SOFTWARE\UserHopTestsRemoteDesktopUser'
+$script:RenameMarker = 'HKLM:\SOFTWARE\UserHopTestsRename'
+$script:SignInScreenMarker = 'HKLM:\SOFTWARE\UserHopTestsSignInScreen'
+$script:SignInScreenKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI'
+$script:SignInScreenValues = 'LastLoggedOnUser', 'LastLoggedOnSAMUser', 'LastLoggedOnUserSID', 'SelectedUserSID', 'LastLoggedOnDisplayName'
 $script:RemoteDesktopUsers = 'S-1-5-32-555'
 
 # Recorded first, so a run killed before taking the account out again leaves Clear-TestLeftovers a note.
@@ -880,6 +884,42 @@ function Remove-TestRemoteDesktopUser {
     $sid = (Get-ItemProperty $script:RemoteDesktopUserMarker).Sid
     if ($sid) { Remove-LocalGroupMember -SID $script:RemoteDesktopUsers -Member $sid -ErrorAction SilentlyContinue }
     Remove-Item $script:RemoteDesktopUserMarker
+}
+
+# Renames an account and records its name, so a later run or -Cleanup renames it back.
+function Rename-TestAccount([string]$Name, [string]$NewName) {
+    New-Item -Force $script:RenameMarker | Out-Null
+    Set-ItemProperty $script:RenameMarker -Name Sid -Value (Get-LocalUser $Name).SID.Value
+    Set-ItemProperty $script:RenameMarker -Name Name -Value $Name
+    Rename-LocalUser -Name $Name -NewName $NewName
+}
+
+function Restore-TestAccountName {
+    if (-not (Test-Path $script:RenameMarker)) { return }
+    $marker = Get-ItemProperty $script:RenameMarker
+    $account = Get-LocalUser -SID $marker.Sid -ErrorAction SilentlyContinue
+    if ($account -and $account.Name -ne $marker.Name) { Rename-LocalUser -SID $marker.Sid -NewName $marker.Name }
+    Remove-Item $script:RenameMarker
+}
+
+# Hops to signed-out accounts select them on the sign-in screen; this keeps the PC's own selection.
+function Save-SignInScreen {
+    if (Test-Path $script:SignInScreenMarker) { return }
+    New-Item -Force $script:SignInScreenMarker | Out-Null
+    $current = Get-ItemProperty $script:SignInScreenKey
+    foreach ($name in $script:SignInScreenValues) {
+        if ($current.PSObject.Properties[$name]) { Set-ItemProperty $script:SignInScreenMarker -Name $name -Value $current.$name }
+    }
+}
+
+function Restore-SignInScreen {
+    if (-not (Test-Path $script:SignInScreenMarker)) { return }
+    $saved = Get-ItemProperty $script:SignInScreenMarker
+    foreach ($name in $script:SignInScreenValues) {
+        if ($saved.PSObject.Properties[$name]) { Set-ItemProperty $script:SignInScreenKey -Name $name -Value $saved.$name }
+        else { Remove-ItemProperty $script:SignInScreenKey -Name $name -ErrorAction SilentlyContinue }
+    }
+    Remove-Item $script:SignInScreenMarker
 }
 
 # Records that the suite installed UserHop, so a later run or -Cleanup knows it may uninstall it.
@@ -904,6 +944,8 @@ function Clear-TestLeftovers([switch]$Installation) {
     }
     foreach ($folder in Get-ChildItem $env:TEMP -Filter 'UserHopTests-*' -Directory | Where-Object FullName -ne $script:WorkDirectory) { & "$env:SystemRoot\System32\cmd.exe" /d /c rmdir /s /q "$($folder.FullName)" }
     Remove-TestRemoteDesktopUser
+    Restore-TestAccountName
+    Restore-SignInScreen
     if (Test-Path $script:InstallMarker) {
         if (-not $Installation) { throw 'An earlier test run didn''t finish and left UserHop installed. Run the suite with -Cleanup to uninstall it, then run it again.' }
         Write-Host 'Uninstalling what an earlier test run installed.'
