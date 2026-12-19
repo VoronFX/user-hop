@@ -88,7 +88,7 @@ Measured on the development PC: the launcher takes ~13 ms, Task Scheduler adds ~
   - **SignPath Foundation:** free for open source. The publisher shown is "SignPath Foundation". Needs an existing release, a verifiable reputation for downloadable programs, builds from the public repository, a manual approval per release, MFA, and a "Code signing policy" section with their attribution. Acceptance isn't guaranteed. First choice: it fits the release workflow.
   - **Certum Open Source (cloud):** €49/year, issued to the developer by name ("Open Source Developer"), for open-source, non-commercial software. Its key is in a cloud store unlocked from a phone app, so signing would run on a PC, not in GitHub Actions, and the attestation would have to cover the signed file. Fallback if SignPath declines.
   - **Not chosen:** Azure Artifact Signing ($9.99/month; individuals only in the USA and Canada), commercial OV certificates ($150–300/year; same SmartScreen behavior as Certum), EV ($400+/year; no longer bypasses SmartScreen).
-  - Either way, the build signs `UserHopW.exe` before embedding it, then `UserHop.exe`.
+  - Either way, the build signs `UserHopW.exe` and `UserHopSignIn.dll` before embedding them, then `UserHop.exe`. The DLL matters most: LogonUI loads it into every sign-in.
 - **Microsoft Store: not now.** An MSIX package can't clean up tasks and passwords on uninstall, and its install folder changes with each version. Listing our own installer needs a paid certificate and adds only discoverability.
 
 ## 7. Decisions and what was dropped
