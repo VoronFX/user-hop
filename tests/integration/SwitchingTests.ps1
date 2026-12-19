@@ -121,6 +121,8 @@ try {
 
     # Leaves the password saved, for installing over it.
     Invoke-SwitchTest 'without installing, to --save switches and saves the password' -Setup {
+        # With -Only, the earlier forget test may not have run.
+        $null = Invoke-Cli @('forget', $Target)
         $started = Start-Cli @('hop', $Target, '--save')
         Submit-PasswordPrompt -From Admin -Expect 'switches and saves'
         Assert-Switched
@@ -246,9 +248,20 @@ try {
 
             if (Test-UacElevated) {
                 Remove-Item $hookFiles -ErrorAction SilentlyContinue
+                # Long enough to see whether the hook shows a console window.
+                Assert-ExitCode (Invoke-Unelevated @('hook', 'prehop', "ping -n 4 127.0.0.1 > nul & whoami /groups > `"$($hookFiles[0])`"")) 0
                 Wait-TaskIdle
-                Assert-ExitCode (Invoke-Cli @('to', $Target)) 0
+                $isConsole = { param($w) $w.Current.ClassName -in 'ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS' }
+                $before = @(Find-Windows $isConsole | ForEach-Object { $_.Current.NativeWindowHandle })
+                $started = Start-Cli @('to', $Target)
+                $shown = @()
+                $deadline = (Get-Date).AddSeconds(3)
+                while ((Get-Date) -lt $deadline) {
+                    $shown += @(Find-Windows $isConsole | Where-Object { $before -notcontains $_.Current.NativeWindowHandle -and -not $_.Current.IsOffscreen } | ForEach-Object { $_.Current.ClassName })
+                }
+                Assert-ExitCode (Complete-Program $started) 0
                 Assert-Switched
+                Assert-True ($shown.Count -eq 0) "no console window for the hook, saw: $($shown -join ', ')"
                 $deadline = (Get-Date).AddSeconds(10)
                 while (-not (Test-Path $hookFiles[1]) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
                 Assert-True (Test-Path $hookFiles[1]) 'the PostHop command to run for a hop from the administrator terminal'
