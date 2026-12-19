@@ -238,6 +238,12 @@ internal static unsafe partial class NativeMethods
     [LibraryImport("secur32.dll")]
     public static partial int LsaFreeReturnBuffer(nint buffer);
 
+    public const int SidTypeUser = 1;
+
+    [LibraryImport("advapi32.dll", EntryPoint = "LookupAccountSidW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool LookupAccountSid(char* systemName, byte* sid, char* name, ref uint nameLength, char* domain, ref uint domainLength, out int use);
+
     [LibraryImport("netapi32.dll")]
     public static partial int NetUserEnum(char* serverName, int level, int filter, out nint buffer, int preferredMaxLength, out int entriesRead, out int totalEntries, ref uint resumeHandle);
 
