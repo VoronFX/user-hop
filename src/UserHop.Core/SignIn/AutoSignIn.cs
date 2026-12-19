@@ -155,12 +155,17 @@ internal static partial class AutoSignIn
 
     public static RegistryKey OpenRequestKey()
     {
+        // The parent first, with the access it inherits: created on the way, it would get this key's access, and
+        // users couldn't read UserHop's settings in it.
+        Registry.LocalMachine.CreateSubKey(HopConfig.KeyPath).Dispose();
         var security = new RegistrySecurity();
         security.SetSecurityDescriptorSddlForm(RequestKeySddl);
         var key = Registry.LocalMachine.CreateSubKey(RequestKeyPath, RegistryKeyPermissionCheck.ReadWriteSubTree, security);
         key.SetAccessControl(security);
         return key;
     }
+
+    public static RegistryKey? OpenRequestKeyIfExists() => Registry.LocalMachine.OpenSubKey(RequestKeyPath, writable: true);
 
     private static void RequireElevation()
     {

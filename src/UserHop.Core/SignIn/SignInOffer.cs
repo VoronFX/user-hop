@@ -49,6 +49,7 @@ internal sealed partial class SignInOffer : IDisposable
 
     private readonly NamedPipeServerStream _pipe;
     private readonly string _offerValue;
+    private bool _disposed;
 
     private SignInOffer(NamedPipeServerStream pipe, string offerValue)
     {
@@ -56,7 +57,7 @@ internal sealed partial class SignInOffer : IDisposable
         _offerValue = offerValue;
     }
 
-    // Null if the pipe couldn't be created.
+    // Null if the pipe couldn't be created or announced.
     public static unsafe SignInOffer? TryOpen()
     {
         if (!ConvertStringSecurityDescriptorToSecurityDescriptor("D:P(A;;GA;;;SY)", 1, out var descriptor, 0))
@@ -86,10 +87,10 @@ internal sealed partial class SignInOffer : IDisposable
                 key.SetValue(PipeValue, offer._offerValue);
                 return offer;
             }
-            catch
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
                 offer.Dispose();
-                throw;
+                return null;
             }
         }
         finally
@@ -163,13 +164,28 @@ internal sealed partial class SignInOffer : IDisposable
         return SignInOutcome.NotSignedIn;
     }
 
+    // Never throws: it runs after the console has left, where nothing can show an error. A value left behind
+    // names a process that no longer runs, so the provider won't use it.
     public void Dispose()
     {
-        _pipe.Dispose();
-        using var key = AutoSignIn.OpenRequestKey();
-        if (key.GetValue(PipeValue) as string == _offerValue)
+        if (_disposed)
         {
-            key.DeleteValue(PipeValue);
+            return;
+        }
+
+        _disposed = true;
+        _pipe.Dispose();
+        try
+        {
+            using var key = AutoSignIn.OpenRequestKeyIfExists();
+            if (key?.GetValue(PipeValue) as string == _offerValue)
+            {
+                key.DeleteValue(PipeValue);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            AuditLog.Warning(AuditEvent.HopFailed, $"UserHop couldn't remove the name of its sign-in pipe: {e.Message}");
         }
     }
 
