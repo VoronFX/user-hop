@@ -394,6 +394,54 @@ try {
         Restore-SignInScreen
     }
 
+    # Changing the task kind clears the saved password, so the SYSTEM task asks for it first. Then userhop to as
+    # administrator, with a piped password. The first sign-in creates the account's profile.
+    Invoke-SwitchTest 'with automatic sign-in on, a hop to a signed-out account signs it in, from either task kind' {
+        Save-SignInScreen
+        Assert-ExitCode (Invoke-Cli @('sign-in', 'on')) 0
+        if (-not $script:SignedOut) { $script:SignedOut = New-TestAccount 'UhTestOut' }
+        $signedOut = $script:SignedOut
+        $password = ConvertTo-SecureString $signedOut.Password -AsPlainText -Force
+        Set-TaskKind 'user'
+        Assert-ExitCode (Invoke-Request @('add', $signedOut.Name)) 0
+        Submit-PasswordPrompt $password
+        Close-Message (Wait-Message 'Password saved')
+        try {
+            function Assert-SignedIn([datetime]$Since, [string]$How) {
+                $deadline = (Get-Date).AddSeconds(120)
+                while (($session = [long][UserHopTestNative]::FindSession($signedOut.Name)) -lt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+                $onScreen = $session -ge 0 -and (Wait-Console $session 30)
+                Restore-Console
+                Assert-True $onScreen "$($signedOut.Name) signed in on screen ($How)"
+                Wait-TaskIdle
+                Assert-Events $Since 1009
+                Stop-AccountSessions $signedOut.Name
+            }
+
+            foreach ($kind in 'user', 'system') {
+                Set-TaskKind $kind
+                $since = Get-Date
+                Invoke-Hop $signedOut.Sid
+                if ($kind -eq 'system') { Submit-PasswordPrompt $password -From Helper }
+                Assert-SignedIn $since "$kind task"
+            }
+
+            $since = Get-Date
+            # The installed copy: the provider takes credentials from no other.
+            $result = Invoke-Program $script:InstalledProgram @('to', $signedOut.Name, '--password', '-') -InputText $signedOut.Password -TimeoutSeconds 150
+            Assert-ExitCode $result 0
+            Assert-Output $result "Signed $($signedOut.Name) in"
+            Assert-SignedIn $since 'userhop to as administrator'
+        }
+        finally {
+            Restore-Console
+            Assert-ExitCode (Invoke-Cli @('sign-in', 'off')) 0
+            Set-TaskKind 'user'
+            Assert-ExitCode (Invoke-Request @('remove', $signedOut.Name)) 0
+            Restore-SignInScreen
+        }
+    }
+
     Invoke-SwitchTest 'remove deletes the shortcut and the saved password' {
         Assert-ExitCode (Invoke-Unelevated @('hook', 'posthop', 'none', '--to', $Target)) 0
         Assert-ExitCode (Invoke-Request @('password', $Target)) 0

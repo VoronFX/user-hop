@@ -201,6 +201,7 @@ internal static class Commands
         output.WriteLine(result switch
         {
             OneTimeResult.SignInScreen => $"{target.Name} isn't signed in; showing the sign-in screen.",
+            OneTimeResult.SignedIn => $"Signed {target.Name} in.",
             OneTimeResult.Cancelled => "Cancelled.",
             OneTimeResult.Failed => "Couldn't switch; the reason was shown in a dialog.",
             _ => command.Save ? $"Switched to {target.Name} and saved the password." : $"Switched to {target.Name}.",

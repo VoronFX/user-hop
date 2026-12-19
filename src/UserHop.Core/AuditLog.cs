@@ -14,6 +14,7 @@ internal enum AuditEvent
     HookFailed = 1006,
     PasswordDeleted = 1007,
     SwitchedAsSystem = 1008,
+    SignedIn = 1009,
 }
 
 // Writes to the Application event log. Never logs passwords, and never throws: auditing must not

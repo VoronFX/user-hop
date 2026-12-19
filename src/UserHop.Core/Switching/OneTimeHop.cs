@@ -7,6 +7,7 @@ internal enum OneTimeResult
 {
     Switched,
     SignInScreen,
+    SignedIn,
     Cancelled,
 
     // The elevated run failed and showed why.
@@ -84,6 +85,11 @@ internal static class OneTimeHop
         timer.Mark("checks");
         if (Sessions.SignInScreenReason(targetSession, target, checksPassword: true) is { } notReachable)
         {
+            if (targetSession is null && currentSession == Sessions.ConsoleSessionId && AutoSignIn.IsOnForThisProgram)
+            {
+                return SignIn(approver, target, notReachable, password, owner, save, timer);
+            }
+
             Sessions.ShowSignInScreen(currentSession, target, notReachable);
             AuditLog.Information(
                 AuditEvent.HoppedToSignInScreen, $"{approver.QualifiedName} went to the sign-in screen because {target.QualifiedName} {notReachable}.");
@@ -133,6 +139,95 @@ internal static class OneTimeHop
                 AuditLog.Warning(AuditEvent.HopFailed, $"{approver.QualifiedName} couldn't switch to {target.QualifiedName}: {reason}");
                 throw new UserHopException($"Couldn't switch to {target}: {reason}");
         }
+    }
+
+    // With a password Windows accepts: the one given, the saved one, or one asked for, saved by the same rules
+    // as switching.
+    private static OneTimeResult SignIn(Account approver, Account target, string reason, SecretBuffer? given, Account? owner, bool save, StageTimer timer)
+    {
+        if (given is not null)
+        {
+            ThrowIfRejected(target, Credentials.Validate(target, given));
+            if (save)
+            {
+                SavedPasswords.Save(owner!, target, given);
+            }
+
+            return SignInWith(given);
+        }
+
+        var rejected = false;
+        using (var saved = owner is not null ? SavedPasswords.Read(owner, target) : null)
+        {
+            if (saved is not null)
+            {
+                var error = Credentials.Validate(target, saved);
+                if (error == 0)
+                {
+                    return SignInWith(saved);
+                }
+
+                if (error != ErrorLogonFailure)
+                {
+                    ThrowIfRejected(target, error);
+                }
+
+                AuditLog.Warning(AuditEvent.PasswordRejected, $"Windows rejected the saved password of {target.QualifiedName}.");
+                rejected = true;
+            }
+        }
+
+        using var asked = PromptAccepted(target, rejected, saveFor: (rejected && SavedPasswords.CanSave(owner!)) || save ? owner : null);
+        return asked is null ? OneTimeResult.Cancelled : SignInWith(asked);
+
+        OneTimeResult SignInWith(SecretBuffer password)
+        {
+            timer.Mark("password");
+            return AutoSignIn.SignIn(approver, target, Sessions.CurrentSessionId, reason, password, timer) ? OneTimeResult.SignedIn : OneTimeResult.SignInScreen;
+        }
+    }
+
+    private static void ThrowIfRejected(Account target, int error)
+    {
+        if (error != 0)
+        {
+            throw new UserHopException($"Windows didn't accept the password of {target}: {new Win32Exception(error).Message}");
+        }
+    }
+
+    // A password Windows accepts, saved for saveFor; null if cancelled. Attempts are capped against lockout.
+    private static SecretBuffer? PromptAccepted(Account target, bool rejected, Account? saveFor)
+    {
+        var message = rejected ? $"Windows rejected the saved password of {target}; it may have changed. Enter the current password to sign them in."
+            : $"Enter the password of {target} to sign them in.";
+        var error = 0;
+        for (var attempt = 0; attempt < Credentials.MaxAttempts; attempt++)
+        {
+            var password = PasswordPrompt.Show(message, target.QualifiedName, error);
+            if (password is null)
+            {
+                return null;
+            }
+
+            error = password.Length == 0 ? ErrorLogonFailure : Credentials.Validate(target, password);
+            if (error == 0)
+            {
+                if (saveFor is not null)
+                {
+                    SavedPasswords.Save(saveFor, target, password);
+                }
+
+                return password;
+            }
+
+            password.Dispose();
+            if (error != ErrorLogonFailure)
+            {
+                ThrowIfRejected(target, error);
+            }
+        }
+
+        throw new UserHopException($"The password of {target} was rejected {Credentials.MaxAttempts} times. Try again later.");
     }
 
     // Returns the last Win32 error, or null if cancelled. Saves the password that switched for saveFor.

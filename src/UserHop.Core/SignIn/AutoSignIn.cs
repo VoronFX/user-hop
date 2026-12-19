@@ -26,6 +26,10 @@ internal static class AutoSignIn
         }
     }
 
+    // The provider takes credentials only from the installed program, not from a copy elsewhere.
+    public static bool IsOnForThisProgram =>
+        IsOn && HopConfig.Load() is { } config && Installer.SamePath(Path.GetDirectoryName(Environment.ProcessPath)!, config.InstallDirectory);
+
     public static void TurnOn(HopConfig config, TextWriter output)
     {
         RequireElevation();
@@ -67,6 +71,37 @@ internal static class AutoSignIn
         RequireElevation();
         Unregister();
         output.WriteLine("Automatic sign-in is off: a hop to an account that isn't signed in shows its tile on the sign-in screen.");
+    }
+
+    // From the console: sends it to the sign-in screen, where UserHopSignIn.dll signs the target in with the
+    // password, which Windows has accepted. The reason completes "<target> ...". Returns whether they signed in.
+    public static bool SignIn(Account caller, Account target, uint callerSession, string reason, SecretBuffer password, StageTimer timer)
+    {
+        var fits = SignInRequest.Fits(target, password.Length);
+        using var offer = fits ? SignInOffer.TryOpen() : null;
+        Sessions.ShowSignInScreen(callerSession, target, reason);
+        timer.Mark("sign-in screen");
+        var outcome = offer?.Send(target, password, callerSession);
+        timer.Mark("sign-in");
+        var why = outcome switch
+        {
+            SignInOutcome.SignedIn => null,
+            SignInOutcome.NotSignedIn => "the sign-in screen took their password, but they weren't signed in",
+            SignInOutcome.NotTaken => "the sign-in screen didn't take their password; a policy may exclude UserHop's sign-in or require Ctrl+Alt+Del first",
+            SignInOutcome.AlreadySignedIn => "they signed in meanwhile",
+            SignInOutcome.Refused => "a program other than the sign-in screen asked for it",
+            null when !fits => "their name or password is too long for it",
+            _ => "another automatic sign-in was in progress",
+        };
+        if (why is null)
+        {
+            AuditLog.Information(AuditEvent.SignedIn, $"{caller.QualifiedName} signed {target.QualifiedName} in automatically. Timings: {timer}.");
+            return true;
+        }
+
+        AuditLog.Warning(
+            AuditEvent.HoppedToSignInScreen, $"{caller.QualifiedName} went to the sign-in screen because {target.QualifiedName} {reason}, and wasn't signed in automatically: {why}.");
+        return false;
     }
 
     public static void Unregister()

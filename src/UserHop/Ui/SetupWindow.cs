@@ -385,7 +385,10 @@ internal static class SetupWindow
 
     private static string Describe(Account target)
     {
-        var parts = new List<string> { Sessions.FindSessionOf(target) is null ? "signed out: opens the sign-in screen" : "signed in" };
+        var parts = new List<string>
+        {
+            Sessions.FindSessionOf(target) is not null ? "signed in" : AutoSignIn.IsOn ? "signed out: signs them in" : "signed out: opens the sign-in screen",
+        };
         if (Shortcuts.GetHotkey(target.Sid) is { } hotkey)
         {
             parts.Add(hotkey.ToString());

@@ -1033,9 +1033,26 @@ function New-TestAccount([string]$Name, [switch]$Disabled) {
     [pscustomobject]@{ Name = $Name; Password = $password; Sid = (Get-Sid $Name) }
 }
 
+# A test account that was signed in is signed out first, and its profile deleted after it.
 function Remove-TestAccount([string]$Name) {
     $account = Get-LocalUser -Name $Name -ErrorAction SilentlyContinue
-    if ($account -and $account.Description -eq $script:TestAccountDescription) { Remove-LocalUser -Name $Name }
+    if (-not $account -or $account.Description -ne $script:TestAccountDescription) { return }
+    Stop-AccountSessions $Name
+    Remove-LocalUser -Name $Name
+    $deadline = (Get-Date).AddSeconds(30)
+    while ($userProfile = Get-CimInstance Win32_UserProfile -Filter "SID = '$($account.SID.Value)'") {
+        try { $userProfile | Remove-CimInstance -ErrorAction Stop }
+        catch { if ((Get-Date) -gt $deadline) { throw "The profile of $Name wasn't deleted: $($_.Exception.Message)" }; Start-Sleep -Seconds 2 }
+    }
+}
+
+function Stop-AccountSessions([string]$Name) {
+    $deadline = (Get-Date).AddSeconds(60)
+    while (($session = [long][UserHopTestNative]::FindSession($Name)) -ge 0) {
+        if ((Get-Date) -gt $deadline) { throw "$Name didn't sign out." }
+        & "$env:SystemRoot\System32\logoff.exe" $session
+        Start-Sleep -Seconds 2
+    }
 }
 
 function Get-StartMenuFolder { Join-Path ([Environment]::GetFolderPath('Programs')) 'UserHop' }

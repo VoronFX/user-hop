@@ -128,6 +128,12 @@ internal static class Worker
         var checksPassword = !runningAsSystem || callerSession != Sessions.ConsoleSessionId;
         if (Sessions.SignInScreenReason(targetSession, target, checksPassword) is { } reason)
         {
+            if (targetSession is null && callerSession == Sessions.ConsoleSessionId && AutoSignIn.IsOnForThisProgram)
+            {
+                SignIn(ui, caller, target, callerSession, reason, timer);
+                return;
+            }
+
             Sessions.ShowSignInScreen(callerSession, target, reason);
             AuditLog.Information(
                 AuditEvent.HoppedToSignInScreen, $"{caller.QualifiedName} went to the sign-in screen because {target.QualifiedName} {reason}.");
@@ -174,6 +180,19 @@ internal static class Worker
         {
             password?.Dispose();
         }
+    }
+
+    // Errors after the console leaves for the sign-in screen have nowhere to show; the event log has them.
+    private static void SignIn(IWorkerUi ui, Account caller, Account target, uint callerSession, string reason, StageTimer timer)
+    {
+        using var password = AcceptedPassword(ui, caller, target);
+        timer.Mark("password");
+        if (password is null)
+        {
+            return;
+        }
+
+        _ = AutoSignIn.SignIn(caller, target, callerSession, reason, password, timer);
     }
 
     // WTSConnectSession called as SYSTEM skips the password, which leaves a session moved into a Remote
