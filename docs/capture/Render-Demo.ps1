@@ -1,7 +1,8 @@
 # Turns a recording from Record-Demo.ps1 into README's animated WebP. Draws a pointer where the real one
 # was (Hyper-V's screen capture leaves it out) and a ripple at each click, and shortens each wait for the
 # next step to $Pause on the new desktop. Everything from a click to the next desktop keeps its real speed;
-# full-screen transitions show at $FadeFps, which halves their share of the file. Needs ffmpeg in Path.
+# sign-ins show at $FadeFps, which halves their share of the file. Switches between signed-in desktops keep
+# every frame, since their dark frames last only 40-80 ms. Needs ffmpeg in Path.
 param(
     [string]$In = (Join-Path $PSScriptRoot '..\..\artifacts\demo'),
     [string]$Out = (Join-Path $PSScriptRoot '..\images\switching.webp'),
@@ -11,7 +12,7 @@ param(
     [double]$Approach = 0.5,   # the pointer's travel to each target
     [double]$Pause = 0.6,      # on each desktop after a switch, before the pointer moves again
     [double]$Tail = 0.6,       # after the last click
-    [double]$FadeFps = 8)      # while the screen isn't a desktop: fades, lock and sign-in screens
+    [double]$FadeFps = 8)      # during a sign-in: fades, lock and sign-in screens
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -40,15 +41,15 @@ function Read-Frame($frame) {
     [Runtime.InteropServices.Marshal]::Copy($bytes, 0, $data.Scan0, $width * $height * 2)
     $bitmap.UnlockBits($data)
 }
-# When the next desktop is up after a click: the screen first leaves the desktop, whose taskbar is light,
-# and the next desktop is the first frame with a light taskbar again.
+# When the screen leaves the desktop after a click, recognized by its light taskbar, and when the next
+# desktop is up: the first frame with a light taskbar again.
 function Find-Desktop([double]$after) {
-    $left = $false
+    $left = $null
     foreach ($frame in $frames | Where-Object T -gt $after) {
         Read-Frame $frame
         $desktop = $bitmap.GetPixel(60, $height - 10).GetBrightness() -gt 0.8
-        if (-not $desktop) { $left = $true }
-        elseif ($left) { return $frame.T }
+        if (-not $desktop) { if ($null -eq $left) { $left = $frame.T } }
+        elseif ($null -ne $left) { return [pscustomobject]@{ Left = $left; Arrived = $frame.T } }
     }
     throw "No desktop after $after s."
 }
@@ -73,15 +74,16 @@ function Get-Pointer([double]$t) {
     $path[-1].P
 }
 
-$cuts = @(); $transitions = @()
+$cuts = @(); $signIns = @()
 foreach ($hopClick in $hopClicks) {
-    $desktop = Find-Desktop $hopClick.T
-    $transitions += [pscustomobject]@{ From = $hopClick.T; To = $desktop + 0.3 }
+    $switch = Find-Desktop $hopClick.T
+    $desktop = $switch.Arrived
+    if ($desktop - $switch.Left -gt 1) { $signIns += [pscustomobject]@{ From = $switch.Left; To = $desktop + 0.3 } }
     $next = $moves | Where-Object T -gt $hopClick.T | Select-Object -First 1
     if ($next -and $next.T - $Approach -gt $desktop + $Pause) { $cuts += [pscustomobject]@{ From = $desktop + $Pause; Length = $next.T - $Approach - $desktop - $Pause } }
 }
 $start = $moves[0].T - $Approach - $LeadIn
-$end = [Math]::Max((Find-Desktop $hopClicks[-1].T), ($moves + $clicks | Measure-Object T -Maximum).Maximum) + $Tail
+$end = [Math]::Max((Find-Desktop $hopClicks[-1].T).Arrived, ($moves + $clicks | Measure-Object T -Maximum).Maximum) + $Tail
 if ($start -lt $frames[0].T -or $end -gt $frames[-1].T) { throw "The recording doesn't cover the animation." }
 $cutTotal = ($cuts | Measure-Object Length -Sum).Sum
 
@@ -104,8 +106,8 @@ for ($k = 0; $k -lt $count; $k++) {
     $t = $start + $k / $Fps
     foreach ($cut in $cuts) { if ($t -ge $cut.From) { $t += $cut.Length } }
     $screenTime = $t
-    foreach ($transition in $transitions) {
-        if ($t -gt $transition.From -and $t -lt $transition.To) { $screenTime = $transition.From + [Math]::Floor(($t - $transition.From) * $FadeFps) / $FadeFps }
+    foreach ($signIn in $signIns) {
+        if ($t -gt $signIn.From -and $t -lt $signIn.To) { $screenTime = $signIn.From + [Math]::Floor(($t - $signIn.From) * $FadeFps) / $FadeFps }
     }
     while ($j + 1 -lt $frames.Count -and $frames[$j + 1].T -le $screenTime) { $j++ }
     Read-Frame $frames[$j]
