@@ -185,7 +185,8 @@ $sg.SmoothingMode = 'AntiAlias'
 $sg.FillPath((New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(50, 0, 0, 0))), (New-RoundedRectangle ($x / $scale) (($y + 8) / $scale) ($shotSize.Width / $scale) ($shotSize.Height / $scale) (20 / $scale)))
 $sg.Dispose()
 $g.DrawImage($shadow, 0, 0, $width, $height)
-$brush = New-Object Drawing.TextureBrush($shot)
+# Clamped, or the antialiased bottom edge picks up the wallpaper from the top row.
+$brush = New-Object Drawing.TextureBrush($shot, [Drawing.Drawing2D.WrapMode]::Clamp)
 $brush.TranslateTransform($x, $y)
 $g.FillPath($brush, (New-RoundedRectangle $x $y $shotSize.Width $shotSize.Height 20))
 
