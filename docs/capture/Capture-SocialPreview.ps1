@@ -138,8 +138,9 @@ Add-Type -AssemblyName System.Drawing, System.Windows.Forms
     }
 }
 
-$width, $height = 1280, 640
-$shotSize = New-Object Drawing.Size(730, 530)
+# GitHub's template for the card asks for everything that matters at least this far from its edges.
+$width, $height, $margin = 1280, 640, 80
+$shotSize = New-Object Drawing.Size(660, 480)
 $pin = (Get-Content "$Work\screen.json" -Raw | ConvertFrom-Json).Pin
 $screen = [Drawing.Bitmap]::FromFile("$Work\screen.png")
 $shot = New-Object Drawing.Bitmap($shotSize.Width, $shotSize.Height, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
@@ -176,7 +177,7 @@ $g = [Drawing.Graphics]::FromImage($card)
 $g.Clear([Drawing.Color]::FromArgb(243, 243, 243))
 $g.SmoothingMode = 'AntiAlias'
 $g.InterpolationMode = 'HighQualityBicubic'
-$x, $y = ($width - $shotSize.Width - 48), [int](($height - $shotSize.Height) / 2)
+$x, $y = ($width - $margin - $shotSize.Width), $margin
 # A soft shadow: the screenshot's shape drawn at a sixteenth of the size and scaled back up, which blurs it.
 $scale = 16
 $shadow = New-Object Drawing.Bitmap([int]($width / $scale), [int]($height / $scale))
@@ -195,14 +196,14 @@ $g.FillPath($brush, (New-RoundedRectangle $x $y $shotSize.Width $shotSize.Height
 $ico = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot '..\..\src\UserHop\UserHop.ico'))
 $entry = 6 + 16 * @(0..([BitConverter]::ToUInt16($ico, 4) - 1) | Where-Object { $ico[6 + 16 * $_] -eq 0 })[0]
 $png = New-Object IO.MemoryStream($ico, [BitConverter]::ToInt32($ico, $entry + 12), [BitConverter]::ToInt32($ico, $entry + 8))
-$g.DrawImage([Drawing.Image]::FromStream($png), 56, 118, 104, 104)
+$g.DrawImage([Drawing.Image]::FromStream($png), $margin, 102, 104, 104)
 $g.TextRenderingHint = 'AntiAlias'
 $format = [Drawing.StringFormat]::GenericTypographic
-$g.DrawString('UserHop', (New-Object Drawing.Font('Segoe UI', 84, [Drawing.FontStyle]::Bold, [Drawing.GraphicsUnit]::Pixel)), (New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(28, 28, 28))), 52, 232, $format)
+$g.DrawString('UserHop', (New-Object Drawing.Font('Segoe UI', 84, [Drawing.FontStyle]::Bold, [Drawing.GraphicsUnit]::Pixel)), (New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(28, 28, 28))), ($margin - 4), 216, $format)
 $body = New-Object Drawing.Font('Segoe UI', 38, [Drawing.FontStyle]::Regular, [Drawing.GraphicsUnit]::Pixel)
 $lines = 'One-click switch', 'between Windows', 'user accounts,', 'no password prompt.'
 for ($i = 0; $i -lt $lines.Count; $i++) {
-    $g.DrawString($lines[$i], $body, (New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(70, 70, 70))), 56, (360 + 48 * $i), $format)
+    $g.DrawString($lines[$i], $body, (New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(70, 70, 70))), $margin, (344 + 48 * $i), $format)
 }
 $g.Dispose()
 $card.Save($Out, [Drawing.Imaging.ImageFormat]::Png)
