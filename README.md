@@ -131,7 +131,7 @@ dotnet test
 
 The integration tests in `tests/integration` install and uninstall the published build, so they need an administrator and a PC without UserHop. `tests/vm/Invoke-VmTests.ps1` runs them all inside a Hyper-V VM instead, so nothing switches on your screen; [docs/manual-tests.md](docs/manual-tests.md) describes both.
 
-The animation at the top is recorded in a Hyper-V VM too, by the scripts in `docs/capture`: `New-DemoCheckpoint.ps1` sets up the four accounts from the VM tests' checkpoint, `Record-Demo.ps1` records the switches, and `Render-Demo.ps1` (needs ffmpeg) draws the pointer and writes `docs/images/switching.webp`.
+The animation at the top is recorded in a Hyper-V VM too, by the scripts in `docs/capture`: `New-DemoCheckpoint.ps1` sets up the four accounts from the VM tests' checkpoint, `Record-Demo.ps1` records the switches, and `Render-Demo.ps1` (needs ffmpeg) draws the pointer and writes `docs/images/switching.webp`. `Capture-SocialPreview.ps1` captures Home's jump list in the same checkpoint and writes `docs/images/social-preview.png`, the repository's social preview.
 
 `build/publish.ps1` builds UserHop twice: as a windowed app, `UserHopW.exe`, which it compresses and embeds, then as `UserHop.exe`, a console program whose manifest asks Windows (11 24H2 and later) for no console unless a terminal started it. It also builds `UserHopSignIn.dll`, the C++ credential provider for automatic sign-in in `src/UserHop.SignIn`, with `build/build-signin.ps1`, and embeds it too.
 
