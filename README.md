@@ -5,7 +5,7 @@ One-click switch between Windows user accounts, no password prompt.
 Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the other account's password once, then switches straight to that account's desktop from a Start menu shortcut, a hotkey or the taskbar. There's no UAC prompt and no background service.
 
 <p align="center">
-  <img src="docs/images/switching.png" width="500" alt="&quot;Switch to Cat&quot;, &quot;Switch to Kids&quot; and &quot;Switch to Work&quot; shortcuts on the desktop and pinned to the taskbar, each with that account's picture, and the pinned UserHop's right-click list with the same three switches">
+  <img src="docs/images/switching.webp" alt="Switching through four accounts: Home double-clicks its &quot;Switch to Work&quot; desktop shortcut, Work picks &quot;Switch to Kids&quot; from the pinned UserHop's right-click list, Kids picks &quot;Switch to Cat&quot; in the UserHop window, which signs Cat in, and Cat clicks its pinned &quot;Switch to Home&quot;">
 </p>
 
 - **Switch from anywhere:** a "Switch to *name*" shortcut in Start (optionally on the desktop), with that account's picture as its icon. Pin it and give it a hotkey. Right-click the pinned UserHop app for a "Switch to" list, or a pinned "Switch to" shortcut for the other hops and the UserHop window.
@@ -122,6 +122,8 @@ dotnet test
 ```
 
 The integration tests in `tests/integration` install and uninstall the published build, so they need an administrator and a PC without UserHop. `tests/vm/Invoke-VmTests.ps1` runs them all inside a Hyper-V VM instead, so nothing switches on your screen; [docs/manual-tests.md](docs/manual-tests.md) describes both.
+
+The animation at the top is recorded in a Hyper-V VM too, by the scripts in `docs/capture`: `New-DemoCheckpoint.ps1` sets up the four accounts from the VM tests' checkpoint, `Record-Demo.ps1` records the switches, and `Render-Demo.ps1` (needs ffmpeg) draws the pointer and writes `docs/images/switching.webp`.
 
 `build/publish.ps1` builds UserHop twice: as a windowed app, `UserHopW.exe`, which it compresses and embeds, then as `UserHop.exe`, a console program whose manifest asks Windows (11 24H2 and later) for no console unless a terminal started it. It also builds `UserHopSignIn.dll`, the C++ credential provider for automatic sign-in in `src/UserHop.SignIn`, with `build/build-signin.ps1`, and embeds it too.
 
