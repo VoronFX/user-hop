@@ -22,6 +22,7 @@ param(
     [switch]$KeepRunning)
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'RdpCredential.ps1')
 $guestRoot = 'C:\Program Files\UserHopTests'
 $runFolder = "$guestRoot\run"
 $runnerTask = 'VmSuiteRunner'
@@ -97,13 +98,13 @@ function Connect-Remote([pscredential]$Credential) {
     $key = "HKCU:\Software\Microsoft\Terminal Server Client\Servers\$RemoteName"
     if (-not (Test-Path $key)) { New-Item $key | Out-Null }
     Set-ItemProperty $key -Name CertHash -Value ([byte[]]$certificateHash) -Type Binary
-    & cmdkey.exe "/generic:TERMSRV/$RemoteName" "/user:$computerName\$name" "/pass:$(Get-PlainPassword $Credential)" | Out-Null
+    Save-RdpCredential $RemoteName "$computerName\$name" $Credential.Password
     try {
         $script:RemoteClient = Start-Process mstsc.exe -ArgumentList "/v:$RemoteName", '/w:1280', '/h:800' -PassThru
         Wait-GuestSession $name -Remote
         Start-Sleep -Seconds 3
     }
-    finally { & cmdkey.exe "/delete:TERMSRV/$RemoteName" | Out-Null }
+    finally { Remove-RdpCredential $RemoteName }
 }
 
 # Puts the administrator back on the VM's screen, as SYSTEM, which needs no password.
