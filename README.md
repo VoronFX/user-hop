@@ -34,7 +34,7 @@ For years I've kept separate Windows accounts for work and personal use. The iso
 1. Download `UserHop-<version>-win-x64.exe` (or `win-arm64`) from [Releases](https://github.com/VoronFX/user-hop/releases).
 2. Open it and choose **Install**. Check "Let terminals run 'userhop'" to use the `userhop` command in any terminal.
 
-UserHop isn't code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To check that a file was built by this repo's release workflow, run `gh attestation verify <file> --repo VoronFX/user-hop`.
+UserHop isn't code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To check that a file was built by this repo's release workflow, run `gh attestation verify <file> --repo VoronFX/user-hop`. Each release's notes link its files' VirusTotal scans.
 
 Install copies UserHop to `Program Files\UserHop` and adds "UserHop" to every account's Start menu. To update, open a newer UserHop and choose **Update**; your hops, shortcuts and saved passwords are kept. **Manage** > **Check for updates** in the UserHop window tells you when a newer version is out. To install from an administrator terminal instead, run `.\UserHop-<version>-win-x64.exe install --add-to-path`.
 

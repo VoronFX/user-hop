@@ -47,9 +47,46 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # Best effort: if VirusTotal is down or rejects the key, the release only lacks the scan links.
+  virustotal:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    outputs:
+      links: ${{ steps.upload.outputs.links }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Upload the exes to VirusTotal
+        id: upload
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: |
+          if [ -z "$VT_API_KEY" ]; then
+            echo "::warning::VT_API_KEY isn't set; the release notes won't link VirusTotal scans."
+            exit 0
+          fi
+          links=""
+          for file in dist/*.exe; do
+            name=$(basename "$file")
+            if response=$(curl -sS --fail-with-body --max-time 600 -H "x-apikey: $VT_API_KEY" -F "file=@$file" https://www.virustotal.com/api/v3/files); then
+              sha256=$(sha256sum "$file" | cut -d' ' -f1)
+              links="${links:+$links, }[$name](https://www.virustotal.com/gui/file/$sha256)"
+            else
+              echo "::warning::Couldn't upload $name to VirusTotal: $response"
+            fi
+          done
+          if [ -n "$links" ]; then
+            echo "links=VirusTotal scans: $links." >> "$GITHUB_OUTPUT"
+          fi
+
   # Only this job can write: it attests the exes and creates the draft release, and runs no build code.
   release:
-    needs: build
+    needs: [build, virustotal]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -75,4 +112,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --notes-file "docs/release-notes/$VERSION.md" --title "UserHop $VERSION"
+          VIRUSTOTAL_LINKS: ${{ needs.virustotal.outputs.links }}
+        run: |
+          notes=$(mktemp)
+          cp "docs/release-notes/$VERSION.md" "$notes"
+          if [ -n "$VIRUSTOTAL_LINKS" ]; then
+            printf '\n%s\n' "$VIRUSTOTAL_LINKS" >> "$notes"
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --notes-file "$notes" --title "UserHop $VERSION"
