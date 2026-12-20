@@ -15,6 +15,10 @@ Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the 
 - **One file:** a single NativeAOT `UserHop.exe` of about 5 MB that works installed or straight from Downloads. No .NET runtime, no service.
 - **Hooks:** run your own command before or after a hop, for example to pause music.
 
+## Why
+
+For years I've kept separate Windows accounts for work and personal use. The isolation gives peace of mind and keeps things tidy, but switching between the accounts took too many clicks and steps. So I wrote a small tool for myself to take the friction out. Now that AI has helped me improve it, I'm sharing it in the hope that others find it useful too.
+
 ## Requirements
 
 - Windows 10 or 11, x64 or ARM64.
