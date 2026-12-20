@@ -1,5 +1,9 @@
 # UserHop
 
+[![CI](https://github.com/VoronFX/user-hop/actions/workflows/ci.yml/badge.svg)](https://github.com/VoronFX/user-hop/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/VoronFX/user-hop)](https://github.com/VoronFX/user-hop/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/VoronFX/user-hop)](LICENSE)
+
 One-click switch between Windows user accounts, no password prompt.
 
 Windows' own "Switch user" always ends at the sign-in screen. UserHop saves the other account's password once, then switches straight to that account's desktop from a Start menu shortcut, a hotkey or the taskbar. There's no UAC prompt and no background service.
