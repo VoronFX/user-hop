@@ -26,6 +26,7 @@ internal sealed record CliCommand(
     string? Command = null,
     bool Timing = false,
     bool AddToPath = false,
+    bool Quiet = false,
     bool AllowLeftovers = false,
     string? Password = null,
     bool Save = false,
@@ -35,12 +36,14 @@ internal sealed record CliCommand(
         Usage:
           userhop install [--add-to-path]     Install UserHop on this PC (run as administrator).
                                               --add-to-path lets you type 'userhop' in any new terminal.
-          userhop uninstall [--allow-leftovers]
+          userhop uninstall [--allow-leftovers] [--quiet]
                                               Remove UserHop and every account's hops (run as administrator).
                                               Accounts that aren't signed in are cleaned when they next sign in;
                                               until then, for at most 30 days, the program stays. --allow-leftovers
                                               removes it at once, even if that leaves shortcuts in such accounts,
                                               mainly in administrators'.
+                                              --quiet, for scripts and winget, shows nothing but the administrator
+                                              prompt, and that only if needed.
           userhop add <user> [--desktop] [--hotkey <keys>] [--run-as me|system]
                                               Set up a hop to <user>: creates the shortcut and asks for their password.
                                               --hotkey sets keys such as Ctrl+Alt+1 (Ctrl or Alt, a letter, digit or F-key).
@@ -82,13 +85,16 @@ internal sealed record CliCommand(
             return ParseTo(toTarget, toOptions, args);
         }
 
+        if (args is ["uninstall", .. var uninstallOptions])
+        {
+            return ParseUninstall(uninstallOptions, args);
+        }
+
         return args switch
         {
             [] or ["help" or "-h" or "--help" or "/?"] => new CliCommand(CliVerb.Help),
             ["install"] => new CliCommand(CliVerb.Install),
             ["install", "--add-to-path"] => new CliCommand(CliVerb.Install, AddToPath: true),
-            ["uninstall"] => new CliCommand(CliVerb.Uninstall),
-            ["uninstall", AccountCleanup.AllowLeftoversOption] => new CliCommand(CliVerb.Uninstall, AllowLeftovers: true),
             ["remove" or "forget", var user] when IsUserName(user) => new CliCommand(CliVerb.Remove, user),
             ["status"] => new CliCommand(CliVerb.Status),
             ["update"] => new CliCommand(CliVerb.Update),
@@ -158,6 +164,28 @@ internal sealed record CliCommand(
         }
 
         return new CliCommand(CliVerb.Hop, user, Timing: timing, Password: password, Save: save);
+    }
+
+    private static CliCommand ParseUninstall(string[] options, string[] args)
+    {
+        var quiet = false;
+        var allowLeftovers = false;
+        foreach (var option in options)
+        {
+            switch (option)
+            {
+                case "--quiet" when !quiet:
+                    quiet = true;
+                    break;
+                case AccountCleanup.AllowLeftoversOption when !allowLeftovers:
+                    allowLeftovers = true;
+                    break;
+                default:
+                    throw Unexpected(args);
+            }
+        }
+
+        return new CliCommand(CliVerb.Uninstall, Quiet: quiet, AllowLeftovers: allowLeftovers);
     }
 
     private static CliCommand ParseHook(string kind, string command, string? user, string[] args)

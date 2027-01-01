@@ -20,9 +20,10 @@ internal static class UninstallEntry
         key.SetValue("DisplayIcon", $"{config.WorkerPath},0");
         key.SetValue("InstallLocation", config.InstallDirectory);
 
-        // Settings runs this without admin rights; UserHop.exe then asks to confirm and elevates.
+        // Settings runs the first without admin rights; UserHop then asks to confirm and elevates. winget runs the
+        // second, also without them; UserHop only elevates.
         key.SetValue("UninstallString", $"\"{config.WorkerPath}\" uninstall");
-        key.SetValue("QuietUninstallString", $"\"{config.ProgramPath}\" uninstall");
+        key.SetValue("QuietUninstallString", $"\"{config.ProgramPath}\" uninstall --quiet");
         key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
         key.SetValue("EstimatedSize", (int)(Directory.EnumerateFiles(config.InstallDirectory).Sum(file => new FileInfo(file).Length) / 1024), RegistryValueKind.DWord);
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);

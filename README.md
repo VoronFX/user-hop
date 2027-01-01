@@ -68,7 +68,7 @@ The saved passwords are kept like installed hops' passwords (see [How it works](
 
 ```
 userhop install [--add-to-path]     Install UserHop on this PC (run as administrator).
-userhop uninstall [--allow-leftovers]
+userhop uninstall [--allow-leftovers] [--quiet]
                                     Remove UserHop and every account's hops (run as administrator).
 userhop add <user> [--desktop] [--hotkey <keys>] [--run-as me|system]
                                     Set up a hop to <user>: creates the shortcut and asks for their password.

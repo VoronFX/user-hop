@@ -10,6 +10,10 @@ internal static class Commands
     public const string SavePasswordVerb = "save-password";
     public const string ForgetPasswordVerb = "forget-password";
 
+    // Not "uninstall --quiet" again: where UAC is off, the prompt starts programs without administrator rights, and
+    // each would start the next.
+    public const string UninstallQuietlyVerb = "uninstall-quietly";
+
     public static int Run(CliCommand command, TextWriter output)
     {
         switch (command.Verb)
@@ -17,8 +21,12 @@ internal static class Commands
             case CliVerb.Install:
                 Installer.Install(command.AddToPath, AppFiles.InstallSource, output);
                 return 0;
+            case CliVerb.Uninstall when command.Quiet && !Account.IsCurrentProcessElevated:
+                // Out of the install folder, if it was started there: Windows couldn't delete it otherwise.
+                Environment.CurrentDirectory = Environment.SystemDirectory;
+                return Elevation.Run(AppFiles.WindowlessPath, command.AllowLeftovers ? $"{UninstallQuietlyVerb} {AccountCleanup.AllowLeftoversOption}" : UninstallQuietlyVerb) ?? Elevation.CancelledExitCode;
             case CliVerb.Uninstall:
-                _ = Installer.Uninstall(output, wait: !command.AllowLeftovers);
+                _ = Installer.Uninstall(command.Quiet ? TextWriter.Null : output, wait: !command.AllowLeftovers);
                 return 0;
             case CliVerb.Add when HopConfig.Load() is null:
                 if (command.OnDesktop || command.TaskKind is not null || command.Hotkey is not null)
@@ -68,6 +76,12 @@ internal static class Commands
                 output.WriteLine(CliCommand.Usage);
                 return 0;
         }
+    }
+
+    public static int UninstallQuietly(bool wait)
+    {
+        _ = Installer.Uninstall(TextWriter.Null, wait);
+        return 0;
     }
 
     // Run elevated by SavePassword; shows the outcome itself, like the hop task does when installed.

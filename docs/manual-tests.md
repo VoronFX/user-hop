@@ -68,7 +68,7 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 30. The main page switches to B in one click; with hops set up, Add a hop is under Manage. Manage > Change or remove a hop: change the password, add a desktop shortcut, remove the hop. Cancel and Esc go back a page; on the main page they close the window.
 31. With every account that has hops signed in: Manage > Uninstall UserHop asks for approval, then says UserHop's hops, shortcuts and saved passwords are removed from every account. `C:\Program Files\UserHop` is gone while the window is still open. With one of them signed out, it says that account is cleaned at its next sign-in.
 32. With the window open in another account, Update from a newer downloaded copy succeeds; the old program waits in `C:\Windows\Temp` as `UserHop*.old` until the next restart. A copy with a lower version offers only "Open the installed UserHop", and `userhop install` from it refuses.
-33. Settings > Apps lists UserHop with its version, publisher and a link to the repo. Its Uninstall opens the window's uninstall confirmation.
+33. Settings > Apps lists UserHop with its version, publisher and a link to the repo. Its Uninstall opens the window's uninstall confirmation. `winget uninstall --name UserHop` in a normal terminal shows only the administrator prompt: No leaves UserHop installed and winget says uninstalling failed with exit code 3, Yes uninstalls it.
 
 ## One-time switches
 

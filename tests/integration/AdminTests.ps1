@@ -148,7 +148,7 @@ try {
 
         $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\UserHop'
         Assert-Equal "`"$script:InstalledApp`" uninstall" $entry.UninstallString 'UninstallString'
-        Assert-Equal "`"$script:InstalledProgram`" uninstall" $entry.QuietUninstallString 'QuietUninstallString'
+        Assert-Equal "`"$script:InstalledProgram`" uninstall --quiet" $entry.QuietUninstallString 'QuietUninstallString'
         Assert-True ($entry.DisplayVersion -match '^\d+\.\d+\.\d+$') "a three-part DisplayVersion, got '$($entry.DisplayVersion)'"
         Assert-True ($entry.Publisher -and $entry.URLInfoAbout -like 'https://github.com/*') 'Publisher and URLInfoAbout'
 
@@ -485,8 +485,11 @@ try {
         Assert-NothingInstalled
     }
 
-    Invoke-Test 'uninstall again finishes' {
+    Invoke-Test 'uninstall again finishes, and with --quiet prints nothing' {
         Assert-ExitCode (Invoke-Cli @('uninstall')) 0
+        $quiet = Invoke-Cli @('uninstall', '--quiet')
+        Assert-ExitCode $quiet 0
+        Assert-Equal '' $quiet.Output 'output'
     }
 
     Invoke-Test 'uninstalling a running copy moves it away under its own name, so a reinstall survives the restart' {

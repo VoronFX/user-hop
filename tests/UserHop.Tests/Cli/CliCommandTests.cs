@@ -59,10 +59,18 @@ public sealed class CliCommandTests
         Assert.Equal(addToPath, CliCommand.Parse(args).AddToPath);
 
     [Theory]
-    [InlineData(false, "uninstall")]
-    [InlineData(true, "uninstall", "--allow-leftovers")]
-    public void ParsesUninstallOptions(bool allowLeftovers, params string[] args) =>
-        Assert.Equal(allowLeftovers, CliCommand.Parse(args).AllowLeftovers);
+    [InlineData(false, false, "uninstall")]
+    [InlineData(true, false, "uninstall", "--quiet")]
+    [InlineData(false, true, "uninstall", "--allow-leftovers")]
+    [InlineData(true, true, "uninstall", "--quiet", "--allow-leftovers")]
+    [InlineData(true, true, "uninstall", "--allow-leftovers", "--quiet")]
+    public void ParsesUninstallOptions(bool quiet, bool allowLeftovers, params string[] args)
+    {
+        var command = CliCommand.Parse(args);
+
+        Assert.Equal(quiet, command.Quiet);
+        Assert.Equal(allowLeftovers, command.AllowLeftovers);
+    }
 
     [Theory]
     [InlineData(true, "sign-in", "on")]

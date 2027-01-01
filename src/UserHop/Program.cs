@@ -90,6 +90,8 @@ internal static class Program
             [OneTimeHop.Verb, var target] => OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(target), password: null, save: false, new StageTimer())),
             [OneTimeHop.Verb, var target, OneTimeHop.SaveOption] => OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(target), password: null, save: true, new StageTimer())),
             [SetupWindow.UninstallVerb] => SetupWindow.UninstallElevated(),
+            [Commands.UninstallQuietlyVerb] => Commands.UninstallQuietly(wait: true),
+            [Commands.UninstallQuietlyVerb, AccountCleanup.AllowLeftoversOption] => Commands.UninstallQuietly(wait: false),
             [AccountCleanup.SystemVerb] => AccountCleaner.CleanAccounts(wait: true),
             [AccountCleanup.SystemVerb, AccountCleanup.AllowLeftoversOption] => AccountCleaner.CleanAccounts(wait: false),
             [AccountCleanup.FinishVerb, var date] when AccountCleanup.TryParseDate(date, out var lastDay) => AccountCleaner.FinishUninstall(lastDay),
@@ -102,7 +104,7 @@ internal static class Program
 
     private static bool IsInternal(string[] args) =>
         args is [WorkerRequest.Verb or SessionHelper.Verb or HopTask.RegisterVerb or OneTimeHop.Verb or Commands.SavePasswordVerb or Commands.ForgetPasswordVerb
-            or SetupWindow.UninstallVerb or AccountCleanup.SystemVerb or AccountCleanup.FinishVerb or AccountCleanup.AccountVerb, ..];
+            or SetupWindow.UninstallVerb or Commands.UninstallQuietlyVerb or AccountCleanup.SystemVerb or AccountCleanup.FinishVerb or AccountCleanup.AccountVerb, ..];
 
     private static void Report(string[] args, bool terminal, string title, string message)
     {
@@ -110,9 +112,9 @@ internal static class Program
         {
             Console.Error.WriteLine(message);
         }
-        else if (Account.IsCurrentProcessSystem)
+        else if ((args is ["uninstall", ..] && args.Contains("--quiet")) || args is [Commands.UninstallQuietlyVerb, ..] || Account.IsCurrentProcessSystem)
         {
-            // There's no visible desktop; a dialog would only hang the task.
+            // A dialog would hang the script or task that waits for this, as maybe nobody sees it to close it.
             AuditLog.Error(AuditEvent.UninstallFailed, $"{title}: {message}");
         }
         else
@@ -125,7 +127,7 @@ internal static class Program
     {
         ["install", ..] => "UserHop couldn't be installed",
         ["sign-in", ..] => "UserHop couldn't change automatic sign-in",
-        ["uninstall" or SetupWindow.UninstallVerb or AccountCleanup.FinishVerb, ..] => "UserHop couldn't be uninstalled",
+        ["uninstall" or SetupWindow.UninstallVerb or Commands.UninstallQuietlyVerb or AccountCleanup.FinishVerb, ..] => "UserHop couldn't be uninstalled",
         [AccountCleanup.SystemVerb, ..] => "UserHop couldn't remove every account's hops",
         [HopTask.RegisterVerb, ..] => "UserHop couldn't set up your hops",
         ["add" or "password" or Commands.SavePasswordVerb, ..] => "UserHop couldn't save the password",
