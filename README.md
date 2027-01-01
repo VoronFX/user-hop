@@ -113,7 +113,7 @@ Without such an offer, the provider adds nothing to the sign-in screen. If anyth
 - The installed files are in Program Files, where only administrators can write. The native build doesn't load code from .NET environment variables, which any program running as you could set.
 - Over Remote Desktop, a hop can bring in an account that isn't allowed to connect remotely: Windows doesn't check Remote Desktop Users when a session moves. The hop still needs that account's password.
 - Hops are logged in the Application event log under the "UserHop" source.
-- UserHop connects to the internet only when you ask it to check for updates (**Manage** > **Check for updates** in its window, or `userhop update`): it asks GitHub for the latest version number. GitHub sees your IP address and UserHop's version; nothing else is sent, and there's no telemetry.
+- UserHop connects to the internet only when you ask it to check for updates (**Manage** > **Check for updates** in its window, or `userhop update`): it asks GitHub for the latest version number. GitHub sees your IP address and UserHop's version; nothing else is sent, and there's no telemetry. The [privacy policy](PRIVACY.md) lists everything UserHop stores and how to delete it.
 - To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Uninstall
@@ -150,7 +150,7 @@ UserHop has applied for free code signing for open source projects: once accepte
 
 - **Builds:** every release file is built from this repository by the [release workflow](.github/workflows/release.yml) on GitHub Actions, from the tagged commit, and attested by GitHub.
 - **Team:** [Ihor Voronin](https://github.com/VoronFX) is the author, reviews every outside contribution before it's merged, and approves each release before it's signed.
-- **Privacy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The only connection UserHop makes is the update check, when you ask for it.
+- **Privacy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The only connection UserHop makes is the update check, when you ask for it. See the [privacy policy](PRIVACY.md).
 
 ## License
 
