@@ -45,6 +45,9 @@ internal static class Installer
     public static void Uninstall(TextWriter output)
     {
         RequireElevation();
+
+        // Windows doesn't delete a folder some program is in.
+        Environment.CurrentDirectory = Environment.SystemDirectory;
         var config = HopConfig.Load();
         var scheduler = TaskScheduler.Connect();
         foreach (var task in scheduler.ListTaskNames(TaskDefinition.FolderPath))
@@ -68,7 +71,7 @@ internal static class Installer
 
         if (RemoveFiles(installDirectory))
         {
-            output.WriteLine($"{installDirectory} will be deleted at the next restart, because a program in it is still running.");
+            output.WriteLine($"{installDirectory} will be deleted at the next restart, because a program is still using it.");
         }
         else
         {
@@ -133,7 +136,7 @@ internal static class Installer
     }
 
     // A running exe can't be overwritten or deleted, but it can be renamed: the old file moves aside
-    // and is deleted now, or at the next restart if some account still runs it.
+    // while the new one is written.
     private static void Replace(string destination, Action<string> write)
     {
         if (!File.Exists(destination))
@@ -155,37 +158,32 @@ internal static class Installer
             throw;
         }
 
-        _ = DeleteNowOrAtRestart(aside);
+        _ = DeleteOrMoveAway(aside);
     }
 
-    // Returns true if the file is in use and was scheduled for deletion at the next restart.
-    private static bool DeleteNowOrAtRestart(string path)
+    // A program in use can't be deleted, but it can be moved, so it leaves the folder now and is deleted at the next
+    // restart. It waits in Windows' own Temp folder: in a user's, an unelevated program could swap it for a link
+    // before then. Returns false if it stays in the folder until the restart.
+    private static bool DeleteOrMoveAway(string path)
     {
         try
         {
             File.Delete(path);
-            return false;
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Under a name of its own: deletion at restart goes by path, and a reinstall before then
             // would put a new file at the old one's.
-            var aside = path.EndsWith(".old", StringComparison.OrdinalIgnoreCase) ? path : $"{path}.{Guid.NewGuid():N}.old";
-            try
-            {
-                if (aside != path)
-                {
-                    File.Move(path, aside);
-                }
-            }
-            catch (Exception moveError) when (moveError is IOException or UnauthorizedAccessException)
-            {
-                // Open without delete sharing, by a virus scanner for example: by path is the best left.
-                aside = path;
-            }
+            var name = $"{Path.GetFileName(path)}.{Guid.NewGuid():N}.old";
+            var inTemp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp", name);
+            var inFolder = Path.Combine(Path.GetDirectoryName(path)!, name);
 
-            _ = MoveFileEx(aside, null, MoveFileDelayUntilReboot);
-            return true;
+            // Temp may be missing or on another drive. Open without delete sharing, by a virus scanner for example, the
+            // file can't even be renamed: by path is the best left.
+            var moved = MoveFileEx(path, inTemp, 0);
+            _ = MoveFileEx(moved ? inTemp : MoveFileEx(path, inFolder, 0) ? inFolder : path, null, MoveFileDelayUntilReboot);
+            return moved;
         }
     }
 
@@ -196,22 +194,26 @@ internal static class Installer
         var leftovers = Directory.Exists(installDirectory) ? Directory.EnumerateFiles(installDirectory, "*.old") : [];
         foreach (var path in s_files.Select(file => Path.Combine(installDirectory, file)).Where(File.Exists).Concat(leftovers).ToList())
         {
-            postponed |= DeleteNowOrAtRestart(path);
+            postponed |= !DeleteOrMoveAway(path);
         }
 
-        if (!Directory.Exists(installDirectory))
+        if (!postponed && Directory.Exists(installDirectory) && !Directory.EnumerateFileSystemEntries(installDirectory).Any())
         {
-            return postponed;
+            try
+            {
+                Directory.Delete(installDirectory);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The working folder of some account's UserHop.
+                postponed = true;
+            }
         }
 
         // Windows removes the folder at restart only if it's empty then, so a reinstall before that keeps it.
         if (postponed)
         {
             _ = MoveFileEx(installDirectory, null, MoveFileDelayUntilReboot);
-        }
-        else if (!Directory.EnumerateFileSystemEntries(installDirectory).Any())
-        {
-            Directory.Delete(installDirectory);
         }
 
         return postponed;

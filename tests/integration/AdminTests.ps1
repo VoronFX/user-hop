@@ -64,6 +64,9 @@ function Test-JumpListHas([string]$Sid) { [bool](Get-JumpLists | Where-Object { 
 # install on this account don't name this run's test accounts.
 function Get-HopJumpLists { Get-JumpLists | Where-Object { $_.Contains('Open UserHop') -and ($_.Contains("hop $($b.Sid)") -or $_.Contains("hop $($r.Sid)")) } }
 
+# Programs in use that install or uninstall moved away; Windows deletes them at the next restart.
+function Get-MovedCopies { Get-ChildItem "$env:SystemRoot\Temp" -Filter 'UserHop*.old' | ForEach-Object FullName }
+
 try {
     $b = New-TestAccount 'UhTestB' -Disabled
     $testSids.Add($b.Sid)
@@ -333,8 +336,10 @@ try {
     Invoke-Test 'install over a running copy moves it aside' {
         $running = Start-InUse
         try {
+            $movedBefore = @(Get-MovedCopies)
             Assert-ExitCode (Invoke-Cli @('install')) 0
-            Assert-True (Get-ChildItem $script:InstallDirectory -Filter "$(Split-Path -Leaf $script:InstalledApp).*.old") "a .old copy of the running $(Split-Path -Leaf $script:InstalledApp)"
+            Assert-Equal 1 @(Get-MovedCopies | Where-Object { $movedBefore -notcontains $_ }).Count "copies of the running $(Split-Path -Leaf $script:InstalledApp) moved to Windows' Temp"
+            Assert-Equal 0 @(Get-ChildItem $script:InstallDirectory -Filter '*.old').Count 'old files in the install folder'
             Assert-True (Test-Path $script:InstalledApp) "the new $(Split-Path -Leaf $script:InstalledApp)"
         }
         finally { $running.Kill() }
@@ -351,26 +356,25 @@ try {
 
         $path = (Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
         Assert-True (-not ($path.Split(';') -contains $script:InstallDirectory)) 'the install folder gone from Path'
-        Assert-True (-not (Test-Path $script:InstalledApp)) 'UserHop.exe to be gone'
-        Assert-True (-not (Test-Path (Join-Path $script:InstallDirectory 'UserHopSignIn.dll'))) 'UserHopSignIn.dll to be gone'
+        Assert-True (-not (Test-Path $script:InstallDirectory)) 'the install folder to be gone'
     }
 
     Invoke-Test 'uninstall again finishes' {
         Assert-ExitCode (Invoke-Cli @('uninstall')) 0
     }
 
-    Invoke-Test 'uninstalling a running copy schedules it under its own name, so a reinstall survives the restart' {
+    Invoke-Test 'uninstalling a running copy moves it away under its own name, so a reinstall survives the restart' {
         Assert-ExitCode (Invoke-Cli @('install')) 0
         $running = Start-InUse
         try {
             $pendingBefore = Get-PendingDeletes
             Assert-ExitCode (Invoke-Cli @('uninstall')) 0
-            Assert-True (-not (Test-Path $script:InstalledApp)) 'the running UserHop.exe renamed away'
+            Assert-True (-not (Test-Path $script:InstallDirectory)) 'the install folder gone while its program runs'
             Assert-ExitCode (Invoke-Cli @('install')) 0
             $new = @(Get-PendingDeletes | Where-Object { $_ -and $pendingBefore -notcontains $_ })
             $file = Split-Path -Leaf $script:InstalledApp
             Assert-True ($new | Where-Object { $_ -like "*$file.*.old" }) 'the running copy scheduled under a .old name'
-            Assert-True (-not ($new | Where-Object { $_ -like "*\$file" })) "$file itself not scheduled for deletion"
+            Assert-True (-not ($new | Where-Object { $_ -like "*$script:InstallDirectory*" })) "nothing in the install folder scheduled for deletion, got: $($new -join ', ')"
         }
         finally {
             $running.Kill()
@@ -387,6 +391,7 @@ finally {
     Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopInstalled) { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the test accounts' { foreach ($name in $accounts) { Remove-TestAccount $name } }
     Invoke-Cleanup 'delete the test hops' { $null = Remove-TestHops $testSids @('UhTestB', 'UhTestR', 'UhTestR2', 'UhTestD') }
+    Invoke-Cleanup 'delete the moved copies' { Get-MovedCopies | Remove-Item -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the test folders' { Remove-TestFolders }
 }
 

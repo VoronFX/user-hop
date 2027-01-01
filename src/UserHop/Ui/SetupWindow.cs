@@ -352,15 +352,23 @@ internal static class SetupWindow
         Content = "Removes UserHop from this PC, with every account's saved passwords. Shortcuts in other accounts stop working; they can delete them from Start.",
         Buttons =
         [
-            new("Uninstall", _ => RunElevated("uninstall") ? Uninstalled(config) : ConfirmUninstall(config, back), NeedsElevation: true),
+            new("Uninstall", _ => Uninstall() ?? ConfirmUninstall(config, back), NeedsElevation: true),
         ],
         Back = back,
     };
 
-    // The elevated uninstall leaves this account's hops to this unelevated process; see Hops.RemoveAll.
-    private static WizardPage Uninstalled(HopConfig config)
+    // Null if the prompt was cancelled or the elevated run failed; that run shows its own error.
+    private static WizardPage? Uninstall()
     {
-        var content = $"{config.InstallDirectory} is deleted at the next restart.";
+        // Started from Start, this program is in the install folder, which Windows couldn't delete then.
+        Environment.CurrentDirectory = Environment.SystemDirectory;
+        return RunElevated("uninstall") ? Uninstalled() : null;
+    }
+
+    // The elevated uninstall leaves this account's hops to this unelevated process; see Hops.RemoveAll.
+    private static WizardPage Uninstalled()
+    {
+        var content = "UserHop and every account's saved passwords are removed from this PC.";
         try
         {
             Hops.RemoveAll();
