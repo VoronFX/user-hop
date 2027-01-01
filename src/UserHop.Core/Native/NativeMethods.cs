@@ -110,6 +110,13 @@ internal static unsafe partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetTokenInformation(nint token, int informationClass, out int information, int length, out int returnLength);
 
+    // Profiles
+    public const uint ProfileTypeTemporary = 0x1;
+
+    [LibraryImport("userenv.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetProfileType(out uint type);
+
     // Local groups
     [LibraryImport("netapi32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int NetLocalGroupGetMembers(string? serverName, string groupName, int level, out nint buffer, int preferredMaxLength, out int entriesRead, out int totalEntries, nint resumeHandle);

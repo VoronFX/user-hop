@@ -15,6 +15,8 @@ internal enum AuditEvent
     PasswordDeleted = 1007,
     SwitchedAsSystem = 1008,
     SignedIn = 1009,
+    CleanupIncomplete = 1010,
+    UninstallFailed = 1011,
 }
 
 // Writes to the Application event log. Never logs passwords, and never throws: auditing must not

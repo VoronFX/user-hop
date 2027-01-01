@@ -131,6 +131,10 @@ internal sealed record Account(SecurityIdentifier Sid, string Domain, string Nam
         }
     }
 
+    // False only for a disabled local account; nothing here knows about others.
+    public static bool MayBeEnabled(Account account) =>
+        !string.Equals(account.Domain, Environment.MachineName, StringComparison.OrdinalIgnoreCase) || ListLocal().Any(local => local.Sid == account.Sid);
+
     // Enabled local accounts, the ones a hop can go to.
     public static unsafe IReadOnlyList<Account> ListLocal()
     {

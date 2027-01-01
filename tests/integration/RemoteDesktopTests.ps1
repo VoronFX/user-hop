@@ -167,7 +167,7 @@ finally {
         }
     }
     Invoke-Cleanup 'stop UserHop' { Stop-UserHopProcesses }
-    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopInstalled) { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
+    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopPresent) { $null = Invoke-Cli @('uninstall', '--allow-leftovers') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the test account' { if ($script:SignedOut) { Remove-TestAccount $script:SignedOut.Name } }
     Invoke-Cleanup 'delete the test shortcuts' {
         $sids = @($targetSid, $outsiderSid) + @($script:SignedOut | Where-Object { $_ } | ForEach-Object Sid)

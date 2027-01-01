@@ -524,7 +524,7 @@ finally {
     }
     Invoke-Cleanup 'stop UserHop' { Stop-UserHopProcesses }
     Invoke-Cleanup 'delete the saved password from the tests without installing' { if (-not (Test-UserHopInstalled) -and (Test-SavedPassword)) { $null = Invoke-Cli @('forget', $Target) } }
-    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopInstalled) { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
+    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopPresent) { $null = Invoke-Cli @('uninstall', '--allow-leftovers') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the test account' { if ($script:SignedOut) { Remove-TestAccount $script:SignedOut.Name } }
     Invoke-Cleanup 'give the target back its name' { Restore-TestAccountName }
     Invoke-Cleanup 'restore the sign-in screen''s selection' { Restore-SignInScreen }

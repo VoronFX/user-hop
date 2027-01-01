@@ -7,9 +7,9 @@ namespace UserHop;
 internal sealed record CreatedShortcut(Account Target, IReadOnlyList<string> Paths, bool HasAccountPicture);
 
 // Per-user "Switch to <user>" shortcuts: one in Start > UserHop, optionally a copy on the desktop.
-// Each hop records its shortcut's file name, so a renamed account's shortcut is still found. Elevated
-// uninstall deletes by that record, which any program running as the user can edit, so only a
-// "Switch to *.lnk" name inside the two shortcut folders is ever used.
+// Each hop records its shortcut's file name, so a renamed account's shortcut is still found. Any program
+// running as the user can edit that record, so only a "Switch to *.lnk" name inside the two shortcut
+// folders is ever used.
 internal static class Shortcuts
 {
     private const string FileNamePrefix = "Switch to ";
@@ -151,10 +151,11 @@ internal static class Shortcuts
         DeleteFolderIfEmpty(CommonStartMenuFolder);
     }
 
-    // The current account's hop shortcuts and icons.
+    // The current account's hop shortcuts and icons, and all its pins.
     public static void RemoveAll()
     {
         RequireUnelevated();
+        TaskbarPins.RemoveAll();
         foreach (var target in HopRecords.List())
         {
             _ = Remove(target);
@@ -170,6 +171,15 @@ internal static class Shortcuts
 
         DeleteEmptyFolders();
     }
+
+    // Whether another account, given by its profile folder, has hop shortcuts, icons or pins.
+    public static bool AnyIn(string profileFolder) =>
+        Directory.Exists(Path.Combine(profileFolder, @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\UserHop"))
+        || Directory.Exists(Path.Combine(profileFolder, @"AppData\Local\UserHop"))
+        || TaskbarPins.ListIn(Path.Combine(profileFolder, @"AppData\Roaming")).Count > 0;
+
+    public static bool IsUserHopShortcutFileName(string name) =>
+        IsHopShortcutFileName(name) || string.Equals(name, AppShortcutFileName, StringComparison.OrdinalIgnoreCase);
 
     public static bool IsHopShortcutFileName(string name) =>
         name.StartsWith(FileNamePrefix, StringComparison.Ordinal)

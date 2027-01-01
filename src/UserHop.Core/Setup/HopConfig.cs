@@ -32,6 +32,10 @@ internal sealed record HopConfig(string InstallDirectory)
         return key?.GetValue("InstallDirectory") is string installDirectory ? new HopConfig(installDirectory) : null;
     }
 
+    // Also after an uninstall that left the program until every account is cleaned.
+    public static HopConfig? LoadInstalledOrWaiting() =>
+        Load() ?? (new HopConfig(DefaultInstallDirectory) is var config && File.Exists(config.ProgramPath) ? config : null);
+
     public static HopConfig LoadInstalled() =>
         Load() ?? throw new UserHopException("UserHop isn't installed on this computer. An admin can install it with 'userhop install'.");
 

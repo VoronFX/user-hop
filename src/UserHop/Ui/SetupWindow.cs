@@ -9,7 +9,13 @@ namespace UserHop;
 // from anywhere but the install folder, it offers to install or update from its own folder.
 internal static class SetupWindow
 {
+    public const string UninstallVerb = "uninstall-from-window";
+
     private const string Separator = "  ·  ";
+    private const int PinsLeftExitCode = 4;
+    private const int HopsLeftExitCode = 5;
+    private const int WaitingExitCode = 6;
+    private const int DisabledLeftExitCode = 7;
 
     public static void Run()
     {
@@ -349,11 +355,8 @@ internal static class SetupWindow
     {
         Icon = TdWarningIcon,
         Instruction = "Uninstall UserHop?",
-        Content = "Removes UserHop from this PC, with every account's saved passwords. Shortcuts in other accounts stop working; they can delete them from Start.",
-        Buttons =
-        [
-            new("Uninstall", _ => Uninstall() ?? ConfirmUninstall(config, back), NeedsElevation: true),
-        ],
+        Content = "Removes UserHop from this PC, with every account's hops, shortcuts and saved passwords.",
+        Buttons = [new("Uninstall", _ => Uninstall() ?? ConfirmUninstall(config, back), NeedsElevation: true)],
         Back = back,
     };
 
@@ -362,30 +365,33 @@ internal static class SetupWindow
     {
         // Started from Start, this program is in the install folder, which Windows couldn't delete then.
         Environment.CurrentDirectory = Environment.SystemDirectory;
-        return RunElevated("uninstall") ? Uninstalled() : null;
-    }
-
-    // The elevated uninstall leaves this account's hops to this unelevated process; see Hops.RemoveAll.
-    private static WizardPage Uninstalled()
-    {
-        var content = "UserHop and every account's saved passwords are removed from this PC.";
-        try
+        return Elevation.Run(AppFiles.WindowlessPath, UninstallVerb) switch
         {
-            Hops.RemoveAll();
-        }
-        catch (Exception e) when (e is UserHopException or IOException or UnauthorizedAccessException or COMException)
-        {
-            content += $" Some of your hop shortcuts couldn't be deleted ({e.Message}); delete them from Start > UserHop.";
-        }
-
-        return new WizardPage
-        {
-            Icon = TdInformationIcon,
-            Instruction = "UserHop is uninstalled",
-            Content = content,
-            CommonButtons = TdcbfCloseButton,
+            0 => Uninstalled("Its hops, shortcuts and saved passwords are removed from every account."),
+            DisabledLeftExitCode => Uninstalled("Its hops, shortcuts and saved passwords are removed from every account, except the hops and shortcuts of disabled ones."),
+            WaitingExitCode => Uninstalled("Its saved passwords are deleted. Accounts that aren't signed in now lose their hops and shortcuts when they next sign in. Until then, for at most 30 days, the program stays on this PC."),
+            PinsLeftExitCode => Uninstalled("Its hops, shortcuts and saved passwords are removed from every account, but it may still be pinned to some account's taskbar; unpin it there."),
+            HopsLeftExitCode => Uninstalled("Its saved passwords are deleted, but not every account's hops could be removed. The Application event log says whose and why; delete their shortcuts there, in Start > UserHop and on the desktop."),
+            _ => null,
         };
     }
+
+    private static WizardPage Uninstalled(string content) => new()
+    {
+        Icon = TdInformationIcon,
+        Instruction = "UserHop is uninstalled",
+        Content = content,
+        CommonButtons = TdcbfCloseButton,
+    };
+
+    public static int UninstallElevated() => Installer.Uninstall(TextWriter.Null, wait: true) switch
+    {
+        CleanupResult.Clean => 0,
+        CleanupResult.Disabled => DisabledLeftExitCode,
+        CleanupResult.Waiting => WaitingExitCode,
+        CleanupResult.PinsLeft => PinsLeftExitCode,
+        _ => HopsLeftExitCode,
+    };
 
     private static WizardPage? RequestPassword(Account target)
     {

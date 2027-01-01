@@ -18,7 +18,7 @@ internal static class Commands
                 Installer.Install(command.AddToPath, AppFiles.InstallSource, output);
                 return 0;
             case CliVerb.Uninstall:
-                Installer.Uninstall(output);
+                _ = Installer.Uninstall(output, wait: !command.AllowLeftovers);
                 return 0;
             case CliVerb.Add when HopConfig.Load() is null:
                 if (command.OnDesktop || command.TaskKind is not null || command.Hotkey is not null)

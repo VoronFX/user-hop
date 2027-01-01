@@ -49,15 +49,14 @@ internal static class Program
         }
         catch (UserHopException e)
         {
-            Report(terminal && !IsInternal(args), ErrorTitle(args), e.Message);
+            Report(args, terminal, ErrorTitle(args), e.Message);
             return 1;
         }
 #pragma warning disable CA1031 // Last-resort handler: a message instead of the runtime's crash dump.
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            var toTerminal = terminal && !IsInternal(args);
-            Report(toTerminal, "UserHop failed unexpectedly", toTerminal ? $"UserHop failed unexpectedly. {e.GetType().Name}: {e.Message}" : e.ToString());
+            Report(args, terminal, "UserHop failed unexpectedly", terminal && !IsInternal(args) ? $"UserHop failed unexpectedly. {e.GetType().Name}: {e.Message}" : e.ToString());
             return 1;
         }
     }
@@ -90,6 +89,11 @@ internal static class Program
             [HopTask.RegisterVerb, var sid, var kind] => TaskRegistration.Run(sid, kind) ? 0 : Elevation.CancelledExitCode,
             [OneTimeHop.Verb, var target] => OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(target), password: null, save: false, new StageTimer())),
             [OneTimeHop.Verb, var target, OneTimeHop.SaveOption] => OneTimeHop.ToExitCode(OneTimeHop.Run(Account.Resolve(target), password: null, save: true, new StageTimer())),
+            [SetupWindow.UninstallVerb] => SetupWindow.UninstallElevated(),
+            [AccountCleanup.SystemVerb] => AccountCleaner.CleanAccounts(wait: true),
+            [AccountCleanup.SystemVerb, AccountCleanup.AllowLeftoversOption] => AccountCleaner.CleanAccounts(wait: false),
+            [AccountCleanup.FinishVerb, var date] when AccountCleanup.TryParseDate(date, out var lastDay) => AccountCleaner.FinishUninstall(lastDay),
+            [AccountCleanup.AccountVerb] => AccountCleaner.RemoveOwnHops(),
             [Commands.SavePasswordVerb, var target] => Commands.SavePasswordElevated(Account.Resolve(target)),
             [Commands.ForgetPasswordVerb, var target] when SidText.TryParse(target, out var sid) => Commands.ForgetPasswordElevated(sid),
             _ => null,
@@ -97,13 +101,19 @@ internal static class Program
     }
 
     private static bool IsInternal(string[] args) =>
-        args is [WorkerRequest.Verb or SessionHelper.Verb or HopTask.RegisterVerb or OneTimeHop.Verb or Commands.SavePasswordVerb or Commands.ForgetPasswordVerb, ..];
+        args is [WorkerRequest.Verb or SessionHelper.Verb or HopTask.RegisterVerb or OneTimeHop.Verb or Commands.SavePasswordVerb or Commands.ForgetPasswordVerb
+            or SetupWindow.UninstallVerb or AccountCleanup.SystemVerb or AccountCleanup.FinishVerb or AccountCleanup.AccountVerb, ..];
 
-    private static void Report(bool toTerminal, string title, string message)
+    private static void Report(string[] args, bool terminal, string title, string message)
     {
-        if (toTerminal)
+        if (terminal && !IsInternal(args))
         {
             Console.Error.WriteLine(message);
+        }
+        else if (Account.IsCurrentProcessSystem)
+        {
+            // There's no visible desktop; a dialog would only hang the task.
+            AuditLog.Error(AuditEvent.UninstallFailed, $"{title}: {message}");
         }
         else
         {
@@ -115,7 +125,8 @@ internal static class Program
     {
         ["install", ..] => "UserHop couldn't be installed",
         ["sign-in", ..] => "UserHop couldn't change automatic sign-in",
-        ["uninstall"] => "UserHop couldn't be uninstalled",
+        ["uninstall" or SetupWindow.UninstallVerb or AccountCleanup.FinishVerb, ..] => "UserHop couldn't be uninstalled",
+        [AccountCleanup.SystemVerb, ..] => "UserHop couldn't remove every account's hops",
         [HopTask.RegisterVerb, ..] => "UserHop couldn't set up your hops",
         ["add" or "password" or Commands.SavePasswordVerb, ..] => "UserHop couldn't save the password",
         ["remove" or "forget" or Commands.ForgetPasswordVerb, ..] => "UserHop couldn't delete the saved password",

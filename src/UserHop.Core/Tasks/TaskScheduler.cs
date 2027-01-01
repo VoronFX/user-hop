@@ -8,6 +8,8 @@ internal sealed class TaskScheduler
     private const int TaskCreateOrUpdate = 6;
     private const int TaskLogonInteractiveToken = 3;
     private const int TaskLogonServiceAccount = 5;
+    private const int TaskStateQueued = 2;
+    private const int TaskStateRunning = 4;
     private const int HResultFileNotFound = unchecked((int)0x80070002);
     private const int HResultPathNotFound = unchecked((int)0x80070003);
 
@@ -66,6 +68,18 @@ internal sealed class TaskScheduler
                 _ = Marshal.Release(runningTask);
             }
         });
+    }
+
+    public bool IsRunning(string folderPath, string taskName)
+    {
+        try
+        {
+            return _service.GetFolder(folderPath).GetTask(taskName).GetState() is TaskStateQueued or TaskStateRunning;
+        }
+        catch (Exception e) when (IsNotFound(e))
+        {
+            return false;
+        }
     }
 
     public void RegisterForUser(string folderName, string taskName, string xml, Account user, string sddl) =>

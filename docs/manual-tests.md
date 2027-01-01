@@ -66,7 +66,7 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 28. The downloaded copy, opened while UserHop is installed, it offers "Reinstall" for the same version, "Update" for a newer one, and "Open the installed UserHop".
 29. As A in the installed UserHop: Add a hop lists the other enabled accounts, without A and existing hops. Pick B, tick the desktop checkbox, Set up, Enter the password: both shortcuts exist and the hop works. A standard account's first hop shows the shield and asks an administrator.
 30. The main page switches to B in one click; with hops set up, Add a hop is under Manage. Manage > Change or remove a hop: change the password, add a desktop shortcut, remove the hop. Cancel and Esc go back a page; on the main page they close the window.
-31. Manage > Uninstall UserHop asks for approval, then says UserHop and the saved passwords are removed. `C:\Program Files\UserHop` is gone while the window is still open.
+31. With every account that has hops signed in: Manage > Uninstall UserHop asks for approval, then says UserHop's hops, shortcuts and saved passwords are removed from every account. `C:\Program Files\UserHop` is gone while the window is still open. With one of them signed out, it says that account is cleaned at its next sign-in.
 32. With the window open in another account, Update from a newer downloaded copy succeeds; the old program waits in `C:\Windows\Temp` as `UserHop*.old` until the next restart. A copy with a lower version offers only "Open the installed UserHop", and `userhop install` from it refuses.
 33. Settings > Apps lists UserHop with its version, publisher and a link to the repo. Its Uninstall opens the window's uninstall confirmation.
 
@@ -79,9 +79,12 @@ Still manual: the UAC prompt in 6, 7, 13, a hotkey set in the shortcut's Propert
 
 ## Uninstall
 
-38. In an elevated terminal: `userhop uninstall`. All tasks in `\UserHop`, `HKLM\SOFTWARE\UserHop` and the event source are gone. A's hop shortcuts stay, and the output says to delete them. `C:\Program Files\UserHop` is gone, also when uninstall ran from it. Reinstall, set up a hop, then uninstall from the window: A's shortcuts, icons and `HKCU\Software\UserHop` are gone too.
+38. With hops set up by A, B, C and another administrator D, one of them pinned to each account's taskbar, and C and D signed out: in an elevated terminal as A, `userhop uninstall`. It says A and B are cleaned, and C and D when they next sign in. `HKLM\SOFTWARE\UserHop`, the event source and the hop tasks are gone; `C:\Program Files\UserHop` holds only `UserHop.exe`, and `\UserHop` only the task "Uninstall". In A and B, the shortcuts in Start and on the desktop, the pins, the jump lists, `%LocalAppData%\UserHop` and `HKCU\Software\UserHop` are gone.
+    - C signs in: within a minute the same is gone there, including the pins, and the program still waits for D.
+    - D signs in: the same, and the program, its folder and the task are gone.
+    - Repeat, with `userhop uninstall --allow-leftovers` instead: everything is gone at once, except C's pins on Windows 11 and everything of D's. The output names both, and event 1010 says D is an administrator. C then signs in as usual, to the same desktop and settings.
 39. Run `userhop uninstall` again: it finishes without errors and removes `C:\Program Files\UserHop` from PATH if it's still there.
-40. Uninstall while UserHop runs in another account (its window open there): the program waits in `C:\Windows\Temp` as `UserHop*.old` until the next restart. The folder is gone, or empty until then if that window was opened from Start, which runs it in that folder. Install again before restarting, then restart: the new install still works.
+40. With every account that has hops signed in, uninstall while UserHop runs in another account (its window open there): the program waits in `C:\Windows\Temp` as `UserHop*.old` until the next restart. The folder is gone, or empty until then if that window was opened from Start, which runs it in that folder. Install again before restarting, then restart: the new install still works.
 
 ## Windows 10
 

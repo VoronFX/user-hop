@@ -7,6 +7,7 @@ internal static unsafe partial class ProcessMethods
     // Starting the session helper in the caller's session, from SYSTEM
     public const uint HandleFlagInherit = 0x1;
     public const uint CreateUnicodeEnvironment = 0x400;
+    public const uint CreateNoWindow = 0x8000000;
     public const int StartfUseStdHandles = 0x100;
     public const uint Infinite = 0xFFFFFFFF;
 
@@ -121,4 +122,12 @@ internal static unsafe partial class ProcessMethods
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial uint WaitForSingleObject(nint handle, uint milliseconds);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetExitCodeProcess(nint process, out int exitCode);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool TerminateProcess(nint process, uint exitCode);
 }

@@ -68,7 +68,8 @@ The saved passwords are kept like installed hops' passwords (see [How it works](
 
 ```
 userhop install [--add-to-path]     Install UserHop on this PC (run as administrator).
-userhop uninstall                   Remove UserHop, its tasks and saved passwords (run as administrator).
+userhop uninstall [--allow-leftovers]
+                                    Remove UserHop and every account's hops (run as administrator).
 userhop add <user> [--desktop] [--hotkey <keys>] [--run-as me|system]
                                     Set up a hop to <user>: creates the shortcut and asks for their password.
 userhop remove <user>               Delete the shortcut and saved password for <user>. Also: forget.
@@ -117,7 +118,13 @@ Without such an offer, the provider adds nothing to the sign-in screen. If anyth
 
 ## Uninstall
 
-Settings > Apps > UserHop > **Uninstall**, or **Manage** > **Uninstall UserHop** in the UserHop window, or `userhop uninstall` as administrator. This removes every account's tasks and saved passwords. Uninstalling from Settings or the window also removes your own hop shortcuts; other accounts, and `userhop uninstall`, leave them in Start > UserHop to delete by hand. Unpin UserHop from the taskbar too; its jump list keeps your hops until then.
+Settings > Apps > UserHop > **Uninstall**, or **Manage** > **Uninstall UserHop** in the UserHop window, or `userhop uninstall` as administrator. Each of them deletes the settings, every account's saved passwords and hop tasks, and the hops, shortcuts and taskbar pins of the accounts that are signed in.
+
+Accounts that aren't signed in are cleaned shortly after they next sign in. Until all have, or for 30 days, `UserHop.exe` and one scheduled task stay on the PC; then they're deleted too. If there's no account to wait for, they go at once.
+
+`userhop uninstall --allow-leftovers` waits for nobody and deletes everything at once, even if that leaves something in accounts that aren't signed in. It still cleans local standard accounts, except their taskbar pins on Windows 11, but not administrators. It names the accounts that keep something. Clicking a pin that's left makes Windows offer to delete it.
+
+Disabled accounts keep their shortcuts, and UserHop's entries stay in the Application event log.
 
 ## Build from source
 

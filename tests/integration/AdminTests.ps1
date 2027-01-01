@@ -53,9 +53,14 @@ function Assert-ReleasePage([string]$Pattern, [string[]]$Buttons, [string[]]$Abs
 function Get-JumpLists {
     $folder = Join-Path $env:APPDATA 'Microsoft\Windows\Recent\CustomDestinations'
     foreach ($file in Get-ChildItem $folder -Filter '*.customDestinations-ms' -ErrorAction SilentlyContinue) {
-        $bytes = [IO.File]::ReadAllBytes($file.FullName)
-        (0, 1 | ForEach-Object { [Text.Encoding]::Unicode.GetString($bytes, $_, $bytes.Length - $_) }) -join "`n"
+        Get-FileText $file.FullName
     }
+}
+
+# UTF-16 text in a binary file, at even and odd offsets.
+function Get-FileText([string]$Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    (0, 1 | ForEach-Object { [Text.Encoding]::Unicode.GetString($bytes, $_, $bytes.Length - $_) }) -join "`n"
 }
 
 function Test-JumpListHas([string]$Sid) { [bool](Get-JumpLists | Where-Object { $_.Contains("hop $Sid") }) }
@@ -63,6 +68,46 @@ function Test-JumpListHas([string]$Sid) { [bool](Get-JumpLists | Where-Object { 
 # The lists of this run's pinned hop shortcuts, which end with "Open UserHop"; lists left by an earlier
 # install on this account don't name this run's test accounts.
 function Get-HopJumpLists { Get-JumpLists | Where-Object { $_.Contains('Open UserHop') -and ($_.Contains("hop $($b.Sid)") -or $_.Contains("hop $($r.Sid)")) } }
+
+# What hops leave in an account's profile: its hop records, shortcuts, icons and jump lists. Reads the
+# registry of an account that isn't signed in from its file.
+function Get-HopTraces([string]$Sid) {
+    $folder = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$Sid").ProfileImagePath
+    $programs = Join-Path $folder 'AppData\Roaming\Microsoft\Windows\Start Menu\Programs\UserHop'
+    foreach ($path in $programs, (Join-Path $folder 'AppData\Local\UserHop')) { if (Test-Path $path) { $path } }
+    Get-ChildItem (Join-Path $folder 'Desktop') -Filter 'Switch to UhTest*.lnk' | ForEach-Object FullName
+    $lists = Get-ChildItem (Join-Path $folder 'AppData\Roaming\Microsoft\Windows\Recent\CustomDestinations') -Filter '*.customDestinations-ms' -ErrorAction SilentlyContinue
+    if ($lists | Where-Object { (Get-FileText $_.FullName).Contains("hop $($b.Sid)") -or (Get-FileText $_.FullName).Contains("hop $($r.Sid)") }) { 'jump lists' }
+    $reg = "$env:SystemRoot\System32\reg.exe"
+    $hive = "HKU\$Sid"
+    $loaded = Test-Path "Registry::HKEY_USERS\$Sid"
+    if (-not $loaded) {
+        $hive = 'HKU\UserHopTestsProfile'
+        # Right after its last program ended, Windows may still be unloading it.
+        $deadline = (Get-Date).AddSeconds(30)
+        while (($load = Invoke-Program $reg @('load', $hive, (Join-Path $folder 'NTUSER.DAT'))).ExitCode -ne 0) {
+            if ((Get-Date) -gt $deadline) { throw "Couldn't read the registry of ${Sid}: $($load.Output)" }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    if ((Invoke-Program $reg @('query', "$hive\Software\UserHop")).ExitCode -eq 0) { 'hop records' }
+    if (-not $loaded) { $null = Invoke-Program $reg @('unload', $hive) }
+}
+
+# Until it has run; at the end of the uninstall, it deletes the program and then itself.
+function Wait-UninstallTask {
+    $deadline = (Get-Date).AddSeconds(60)
+    while ($(if ($task = Get-ScheduledTask -TaskPath '\UserHop\' -TaskName Uninstall -ErrorAction SilentlyContinue) { $task.State -in 'Running', 'Queued' } else { Test-Path $script:InstallDirectory })) {
+        if ((Get-Date) -gt $deadline) { throw 'The uninstall task didn''t end.' }
+        Start-Sleep -Milliseconds 200
+    }
+}
+
+function Assert-NothingInstalled {
+    Assert-True (-not (Test-Path $script:InstallDirectory)) 'the install folder to be gone'
+    Assert-True (-not (Test-Path "$env:SystemRoot\System32\Tasks\UserHop")) 'the task folder to be gone'
+    Assert-True (-not (Test-Path 'HKLM:\SOFTWARE\UserHop')) 'the settings to be gone'
+}
 
 # Programs in use that install or uninstall moved away; Windows deletes them at the next restart.
 function Get-MovedCopies { Get-ChildItem "$env:SystemRoot\Temp" -Filter 'UserHop*.old' | ForEach-Object FullName }
@@ -345,18 +390,99 @@ try {
         finally { $running.Kill() }
     }
 
-    Invoke-Test 'uninstall removes tasks, settings, PATH and files' {
+    Invoke-Test 'an account that isn''t signed in sets up a hop' -Setup {
+        if (-not (Get-HopTask $c.Sid)) {
+            # As register-task makes it, which would ask the approving administrator first.
+            $action = New-ScheduledTaskAction -Execute $script:InstalledApp -Argument "worker $($c.Sid) `$(Arg0)"
+            Register-ScheduledTask -TaskPath '\UserHop' -TaskName $c.Sid -Action $action -Principal (Get-SystemPrincipal) | Out-Null
+            (Get-HopTask $c.Sid).SetSecurityDescriptor("D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;$($c.Sid))", 0)
+        }
+
+        $credential = New-Object pscredential($c.Name, (ConvertTo-SecureString $c.Password -AsPlainText -Force))
+        Assert-Output (Invoke-Program $script:InstalledProgram @('add', $b.Name, '--desktop') -Credential $credential -LoadProfile) "Created 'Switch to $($b.Name)'"
+        Stop-UserHopProcesses
+        Assert-Equal 4 @(Get-HopTraces $c.Sid).Count "traces in $($c.Name)'s profile: Start folder, desktop shortcut, jump lists, hop records"
+        # As after an earlier uninstall by 0.2, which left other accounts' hops.
+        Unregister-ScheduledTask -TaskPath '\UserHop\' -TaskName $c.Sid -Confirm:$false
+    }
+
+    Invoke-Test 'uninstall removes tasks, settings, PATH and this account''s hops, and waits for the one that isn''t signed in' {
+        Assert-True @(Get-HopTraces $me) 'a hop of this account to remove'
         $result = Invoke-Cli @('uninstall')
         Assert-ExitCode $result 0
-        Assert-Output $result 'Hop shortcuts stay'
-        Assert-True (-not (Get-HopTask $me)) 'the task to be gone'
+        Assert-Output $result "cleaned when they next sign in: $($c.Name)\."
+        Assert-True ($result.Output -notmatch 'Couldn''t|Still pinned') "no failure, got:`n$($result.Output)"
+        Assert-Equal '' ((Get-HopTraces $me) -join ', ') 'what''s left in this account'
+        Assert-Equal 4 @(Get-HopTraces $c.Sid).Count "traces still in $($c.Name)'s profile"
+        Assert-Equal 'Uninstall' ((Get-ScheduledTask -TaskPath '\UserHop\').TaskName -join ', ') 'the tasks left'
+        Assert-Equal 'UserHop.exe' ((Get-ChildItem $script:InstallDirectory).Name -join ', ') 'the files left'
         foreach ($key in 'HKLM:\SOFTWARE\UserHop', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\UserHop', 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\UserHop', $script:SignInProviderKey, $script:SignInClassKey) {
             Assert-True (-not (Test-Path $key)) "$key to be gone"
         }
 
         $path = (Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
         Assert-True (-not ($path.Split(';') -contains $script:InstallDirectory)) 'the install folder gone from Path'
-        Assert-True (-not (Test-Path $script:InstallDirectory)) 'the install folder to be gone'
+    }
+
+    Invoke-Test 'an uninstall that waits stays while nobody else signs in, and ends when UserHop is installed again' {
+        Start-ScheduledTask -TaskPath '\UserHop\' -TaskName Uninstall
+        Wait-UninstallTask
+        Assert-Equal 4 @(Get-HopTraces $c.Sid).Count "traces still in $($c.Name)'s profile"
+        Assert-True (Test-Path $script:InstalledProgram) 'the program to wait'
+        # From the program that waits, which has to bring back the files that are gone.
+        Assert-ExitCode (Invoke-App @('install') -Path $script:InstalledProgram) 0
+        Assert-True (-not (Get-ScheduledTask -TaskPath '\UserHop\' -ErrorAction SilentlyContinue)) 'no task left that would remove the new installation'
+        foreach ($file in $script:InstalledApp, (Join-Path $script:InstallDirectory 'UserHopSignIn.dll')) { Assert-True (Test-Path $file) "$file" }
+    }
+
+    Invoke-Test 'uninstall doesn''t wait for a disabled account' {
+        Disable-LocalUser $c.Name
+        try { $result = Invoke-Cli @('uninstall') } finally { Enable-LocalUser $c.Name }
+        Assert-ExitCode $result 0
+        Assert-Output $result "disabled and keep their hops and shortcuts: $($c.Name)\."
+        Assert-NothingInstalled
+        Assert-Equal 4 @(Get-HopTraces $c.Sid).Count "traces left in $($c.Name)'s profile"
+        Assert-ExitCode (Invoke-Cli @('install')) 0
+    }
+
+    # As a run that hangs while UserHop is installed again, which deletes the task.
+    Invoke-Test 'a run of the waiting uninstall leaves the program alone once its task is gone' {
+        Assert-Output (Invoke-Cli @('uninstall')) 'next sign in'
+        $name = Get-TemporaryTaskName 'Orphan'
+        Register-ScheduledTask -TaskName $name -Action (New-ScheduledTaskAction -Execute $script:InstalledProgram -Argument 'finish-uninstall 2020-01-01') -Principal (Get-SystemPrincipal) | Out-Null
+        try {
+            Unregister-ScheduledTask -TaskPath '\UserHop\' -TaskName Uninstall -Confirm:$false
+            Start-ScheduledTask -TaskName $name
+            $deadline = (Get-Date).AddSeconds(30)
+            while ((Get-ScheduledTask -TaskName $name).State -ne 'Ready' -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+            Assert-Equal 0 (Get-ScheduledTaskInfo -TaskName $name).LastTaskResult 'the run''s exit code'
+        }
+        finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
+        Assert-True (Test-Path $script:InstalledProgram) 'the program to stay'
+    }
+
+    Invoke-Test 'an uninstall that waits removes the program on its last day' {
+        Assert-Output (Invoke-Cli @('uninstall')) 'next sign in'
+        $task = Get-ScheduledTask -TaskPath '\UserHop\' -TaskName Uninstall
+        Assert-True ($task.Actions[0].Arguments -match "^finish-uninstall $((Get-Date).AddDays(30).ToString('yyyy-MM-dd'))$") "the last day in 30 days, got $($task.Actions[0].Arguments)"
+        $task.Actions[0].Arguments = 'finish-uninstall 2020-01-01'
+        $null = Set-ScheduledTask -InputObject $task
+        Start-ScheduledTask -TaskPath '\UserHop\' -TaskName Uninstall
+        Wait-UninstallTask
+        Assert-NothingInstalled
+        Assert-Equal 4 @(Get-HopTraces $c.Sid).Count "traces left in $($c.Name)'s profile"
+    }
+
+    Invoke-Test 'uninstall --allow-leftovers also cleans the account that isn''t signed in' {
+        Assert-ExitCode (Invoke-Cli @('install')) 0
+        # As uninstall suggests while it waits: with the program that stayed.
+        $waiting = Invoke-Cli @('uninstall')
+        Assert-Output $waiting ([regex]::Escape("`"$script:InstalledProgram`" uninstall --allow-leftovers"))
+        $result = Invoke-App @('uninstall', '--allow-leftovers') -Path $script:InstalledProgram
+        Assert-ExitCode $result 0
+        Assert-Output $result "Removed the hops and shortcuts from these accounts: .*$($c.Name)"
+        Assert-Equal '' ((Get-HopTraces $c.Sid) -join ', ') "what's left in $($c.Name)'s profile"
+        Assert-NothingInstalled
     }
 
     Invoke-Test 'uninstall again finishes' {
@@ -388,7 +514,7 @@ catch {
 }
 finally {
     Invoke-Cleanup 'stop UserHop' { Stop-UserHopProcesses }
-    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopInstalled) { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
+    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopPresent) { $null = Invoke-Cli @('uninstall', '--allow-leftovers') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the test accounts' { foreach ($name in $accounts) { Remove-TestAccount $name } }
     Invoke-Cleanup 'delete the test hops' { $null = Remove-TestHops $testSids @('UhTestB', 'UhTestR', 'UhTestR2', 'UhTestD') }
     Invoke-Cleanup 'delete the moved copies' { Get-MovedCopies | Remove-Item -ErrorAction SilentlyContinue }

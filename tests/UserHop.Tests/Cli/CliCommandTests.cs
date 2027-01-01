@@ -59,6 +59,12 @@ public sealed class CliCommandTests
         Assert.Equal(addToPath, CliCommand.Parse(args).AddToPath);
 
     [Theory]
+    [InlineData(false, "uninstall")]
+    [InlineData(true, "uninstall", "--allow-leftovers")]
+    public void ParsesUninstallOptions(bool allowLeftovers, params string[] args) =>
+        Assert.Equal(allowLeftovers, CliCommand.Parse(args).AllowLeftovers);
+
+    [Theory]
     [InlineData(true, "sign-in", "on")]
     [InlineData(false, "sign-in", "off")]
     public void ParsesSignIn(bool turnOn, params string[] args)
@@ -142,6 +148,7 @@ public sealed class CliCommandTests
     [InlineData("to", "bob", "--save", "--save")]
     [InlineData("add", "bob", "--save")]
     [InlineData("uninstall", "now")]
+    [InlineData("uninstall", "--allow-leftovers", "--allow-leftovers")]
     [InlineData("register-task", "S-1-5-21-1-2-3-1001")]
     public void RejectsMalformedCommands(params string[] args) =>
         Assert.Throws<UserHopException>(() => CliCommand.Parse(args));

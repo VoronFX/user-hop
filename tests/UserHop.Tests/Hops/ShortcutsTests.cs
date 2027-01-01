@@ -11,4 +11,11 @@ public sealed class ShortcutsTests
     [InlineData("kernel32.lnk", false)]
     public void AcceptsOnlyHopShortcutFileNames(string name, bool accepted) =>
         Assert.Equal(accepted, Shortcuts.IsHopShortcutFileName(name));
+
+    [Theory]
+    [InlineData("UserHop.lnk", true)]
+    [InlineData("Switch to Bob.lnk", true)]
+    [InlineData("Microsoft Edge.lnk", false)]
+    public void RecognizesItsOwnPinsOnTheTaskbar(string name, bool own) =>
+        Assert.Equal(own, Shortcuts.IsUserHopShortcutFileName(name));
 }

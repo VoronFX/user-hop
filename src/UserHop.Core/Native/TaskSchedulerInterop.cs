@@ -76,7 +76,7 @@ internal partial interface IRegisteredTask : IDispatchSlots
 
     void GetPath();
 
-    void GetState();
+    int GetState();
 
     void GetEnabled();
 

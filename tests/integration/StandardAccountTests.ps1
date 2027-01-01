@@ -220,7 +220,7 @@ Remove-Item "`$env:LOCALAPPDATA\UserHop\Icons\$me.ico" -ErrorAction SilentlyCont
 "@
     }
     Invoke-Cleanup 'stop UserHop' { Stop-UserHopProcesses }
-    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopInstalled) { $null = Invoke-Cli @('uninstall') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
+    Invoke-Cleanup 'uninstall UserHop' { if (Test-UserHopPresent) { $null = Invoke-Cli @('uninstall', '--allow-leftovers') }; Remove-Item $script:InstallMarker -ErrorAction SilentlyContinue }
     Invoke-Cleanup 'delete the temporary tasks' { Remove-TemporaryTasks }
     Invoke-Cleanup "delete $Standard's step folder" { & "$env:SystemRoot\System32\cmd.exe" /d /c rmdir /s /q "$standardScripts" }
     Invoke-Cleanup 'delete the test folders' { Remove-TestFolders }

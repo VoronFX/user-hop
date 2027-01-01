@@ -99,7 +99,7 @@ internal static class Hops
             : $"The {kind} command for {scope} is now: {command}");
     }
 
-    // After uninstall: the current account's shortcuts, icons, jump lists and hop records.
+    // For uninstall: the current account's shortcuts, taskbar pins, icons, jump lists and hop records.
     public static void RemoveAll()
     {
         Shortcuts.RequireUnelevated();

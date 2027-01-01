@@ -21,6 +21,7 @@ internal static class Installer
                 $"UserHop {AppVersion.Format(UninstallEntry.ReadInstalledVersion()!)} is installed, newer than this copy ({AppVersion.Text}). To go back, uninstall it first.");
         }
 
+        AccountCleanup.StopWaiting(TaskScheduler.Connect());
         var installDirectory = HopConfig.DefaultInstallDirectory;
         CopyFiles(installDirectory, source);
         output.WriteLine($"Installed UserHop {AppVersion.Text} to {installDirectory}.");
@@ -42,26 +43,47 @@ internal static class Installer
         output.WriteLine("Either way, it creates a shortcut and asks for that user's password once.");
     }
 
-    public static void Uninstall(TextWriter output)
+    // With wait, accounts that aren't signed in are cleaned when they next sign in, and the program stays until then.
+    // Returns what's left in the account that was cleaned the least; the output names the accounts.
+    public static CleanupResult Uninstall(TextWriter output, bool wait)
     {
         RequireElevation();
 
         // Windows doesn't delete a folder some program is in.
         Environment.CurrentDirectory = Environment.SystemDirectory;
-        var config = HopConfig.Load();
         var scheduler = TaskScheduler.Connect();
+        AccountCleanup.StopWaiting(scheduler);
+        var config = HopConfig.LoadInstalledOrWaiting();
+        var accounts = config is null ? [] : AccountCleanup.Run(config, scheduler, wait);
         foreach (var task in scheduler.ListTaskNames(TaskDefinition.FolderPath))
         {
             scheduler.DeleteTask(TaskDefinition.FolderPath, task);
         }
 
-        scheduler.DeleteFolder(TaskDefinition.FolderName);
         AutoSignIn.Unregister();
         HopConfig.Delete();
         UninstallEntry.Delete();
+
+        // Only now: the task takes UserHop's settings for a new installation.
+        var waits = accounts.Any(account => account.Result == CleanupResult.Waiting);
+        if (waits && !AccountCleanup.TryWait(config!, scheduler))
+        {
+            waits = false;
+            accounts = [.. accounts.Select(account => account.Result == CleanupResult.Waiting ? account with { Result = CleanupResult.Failed } : account)];
+        }
+
+        if (!waits)
+        {
+            scheduler.DeleteFolder(TaskDefinition.FolderName);
+        }
+
         AuditLog.Unregister();
         Shortcuts.RemoveAppShortcut();
-        output.WriteLine("Removed the scheduled tasks, settings and saved passwords.");
+        output.WriteLine("Removed the hop tasks, settings and saved passwords.");
+        foreach (var line in AccountCleanup.Describe(accounts))
+        {
+            output.WriteLine(line);
+        }
 
         var installDirectory = config?.InstallDirectory ?? HopConfig.DefaultInstallDirectory;
         if (PathVariable.RemoveFromMachine(installDirectory))
@@ -69,7 +91,11 @@ internal static class Installer
             output.WriteLine($"Removed {installDirectory} from PATH.");
         }
 
-        if (RemoveFiles(installDirectory))
+        if (waits)
+        {
+            RemoveFilesExceptProgram(installDirectory);
+        }
+        else if (RemoveFiles(installDirectory))
         {
             output.WriteLine($"{installDirectory} will be deleted at the next restart, because a program is still using it.");
         }
@@ -78,8 +104,23 @@ internal static class Installer
             output.WriteLine($"Deleted {installDirectory}.");
         }
 
-        // The UserHop window removes the current account's hops afterwards, unelevated; see Hops.RemoveAll.
-        output.WriteLine("Hop shortcuts stay in each account's Start > UserHop; delete them there. Uninstalling from the UserHop window removes your own.");
+        return accounts.Select(account => account.Result).Append(CleanupResult.Clean).Max();
+    }
+
+    // The end of an uninstall that waited for accounts to sign in.
+    public static void FinishUninstall()
+    {
+        // Installing again deletes the task to end the wait, which may be before this run of it is through.
+        var scheduler = TaskScheduler.Connect();
+        if (HopConfig.Load() is not null || !AccountCleanup.IsWaiting(scheduler))
+        {
+            return;
+        }
+
+        // The task last: while it runs, StopWaiting waits for it.
+        _ = RemoveFiles(HopConfig.DefaultInstallDirectory);
+        scheduler.DeleteTask(TaskDefinition.FolderPath, AccountCleanup.TaskName);
+        scheduler.DeleteFolder(TaskDefinition.FolderName);
     }
 
     private static void RequireElevation()
@@ -94,7 +135,9 @@ internal static class Installer
     // tasks run it.
     private static void CopyFiles(string installDirectory, InstallSource source)
     {
-        if (SamePath(Path.GetDirectoryName(source.ProgramPath)!, installDirectory))
+        // Installing from the folder itself: only what an uninstall that still waits for accounts has deleted.
+        var isOwnProgram = SamePath(Path.GetDirectoryName(source.ProgramPath)!, installDirectory);
+        if (isOwnProgram && HopConfig.Load() is not null)
         {
             return;
         }
@@ -132,7 +175,10 @@ internal static class Installer
             });
         }
 
-        Replace(config.ProgramPath, destination => File.Copy(source.ProgramPath, destination));
+        if (!isOwnProgram)
+        {
+            Replace(config.ProgramPath, destination => File.Copy(source.ProgramPath, destination));
+        }
     }
 
     // A running exe can't be overwritten or deleted, but it can be renamed: the old file moves aside
@@ -184,6 +230,14 @@ internal static class Installer
             var moved = MoveFileEx(path, inTemp, 0);
             _ = MoveFileEx(moved ? inTemp : MoveFileEx(path, inFolder, 0) ? inFolder : path, null, MoveFileDelayUntilReboot);
             return moved;
+        }
+    }
+
+    private static void RemoveFilesExceptProgram(string installDirectory)
+    {
+        foreach (var file in s_files.Where(file => file != HopConfig.ProgramFileName))
+        {
+            _ = DeleteOrMoveAway(Path.Combine(installDirectory, file));
         }
     }
 

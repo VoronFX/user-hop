@@ -261,14 +261,16 @@ function Join-Arguments([string[]]$Arguments) {
 }
 
 # Runs a program and returns its exit code and combined output. Kills it after the timeout, so a stuck
-# dialog can't hang the run. With -Credential it runs as that local account, without loading its profile.
-function Invoke-Program([string]$Path, [string[]]$Arguments = @(), [string]$InputText, [int]$TimeoutSeconds = 60, [pscredential]$Credential) {
+# dialog can't hang the run. With -Credential it runs as that local account, and only with -LoadProfile with
+# that account's own registry and folders.
+function Invoke-Program([string]$Path, [string[]]$Arguments = @(), [string]$InputText, [int]$TimeoutSeconds = 60, [pscredential]$Credential, [switch]$LoadProfile) {
     $info = New-Object Diagnostics.ProcessStartInfo($Path, (Join-Arguments $Arguments))
     $info.UseShellExecute = $false
     if ($Credential) {
         $info.UserName = $Credential.UserName
         $info.Password = $Credential.Password
         $info.Domain = '.'
+        $info.LoadUserProfile = $LoadProfile
         $info.WorkingDirectory = Split-Path $Path
         $info.CreateNoWindow = $true
     }
@@ -866,6 +868,9 @@ function Set-ReleasePaths([string]$Release) {
 # Saved passwords alone also create HKLM\SOFTWARE\UserHop; an installation records its folder there.
 function Test-UserHopInstalled { $null -ne (Get-ItemProperty 'HKLM:\SOFTWARE\UserHop' -Name InstallDirectory -ErrorAction SilentlyContinue) }
 
+# Also an uninstall that still waits for accounts to sign in.
+function Test-UserHopPresent { (Test-UserHopInstalled) -or (Test-Path $script:InstalledProgram) }
+
 $script:InstallMarker = 'HKLM:\SOFTWARE\UserHopTests'
 $script:RemoteDesktopUserMarker = 'HKLM:\SOFTWARE\UserHopTestsRemoteDesktopUser'
 $script:RenameMarker = 'HKLM:\SOFTWARE\UserHopTestsRename'
@@ -960,7 +965,7 @@ foreach ($key in @(Get-Item 'HKCU:\Software\UserHop' -ErrorAction SilentlyContin
     }
 }
 '@
-        if (Test-Path 'HKLM:\SOFTWARE\UserHop') { $null = Invoke-Cli @('uninstall') }
+        if ((Test-UserHopPresent) -or (Test-Path 'HKLM:\SOFTWARE\UserHop')) { $null = Invoke-Cli @('uninstall', '--allow-leftovers') }
         Remove-Item $script:InstallMarker
     }
 }
