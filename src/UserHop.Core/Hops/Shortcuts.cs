@@ -57,7 +57,17 @@ internal static class Shortcuts
     public static bool Remove(SecurityIdentifier target)
     {
         RequireUnelevated();
-        var removed = RecordedFileName(target) is { } fileName && DeleteCopies(fileName);
+        var removed = false;
+        if (RecordedFileName(target) is { } fileName)
+        {
+            foreach (var path in CopiesOf(fileName))
+            {
+                TaskbarPins.Remove(path);
+            }
+
+            removed = DeleteCopies(fileName);
+        }
+
         DeleteFile(IconPath(target));
         DeleteEmptyFolders();
         return removed;
@@ -89,7 +99,7 @@ internal static class Shortcuts
             return null;
         }
 
-        foreach (var path in new[] { Path.Combine(StartMenuFolder, fileName), Path.Combine(DesktopFolder, fileName) })
+        foreach (var path in CopiesOf(fileName))
         {
             if (File.Exists(path))
             {
@@ -169,10 +179,12 @@ internal static class Shortcuts
     private static string? RecordedFileName(SecurityIdentifier target) =>
         HopRecords.GetShortcut(target) is { } name && IsHopShortcutFileName(name) ? name : null;
 
+    private static string[] CopiesOf(string fileName) => [Path.Combine(StartMenuFolder, fileName), Path.Combine(DesktopFolder, fileName)];
+
     private static bool DeleteCopies(string fileName)
     {
         var deleted = false;
-        foreach (var path in new[] { Path.Combine(StartMenuFolder, fileName), Path.Combine(DesktopFolder, fileName) })
+        foreach (var path in CopiesOf(fileName))
         {
             deleted |= DeleteFile(path);
         }

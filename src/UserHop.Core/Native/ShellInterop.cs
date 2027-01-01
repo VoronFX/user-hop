@@ -15,6 +15,15 @@ internal static class ShellIds
     public static readonly Guid EnumerableObjectCollectionClass = new("2d3468c1-36a7-43b6-ac24-d3f02fd9607a");
     public static readonly Guid ObjectCollection = new("5632b1a4-e38a-400a-928a-d4cd63230295");
     public static readonly Guid ObjectArray = new("92ca9dcd-5622-4bba-a805-5e9f541bd8c9");
+    public static readonly Guid ShellItem = new("43826d1e-e718-42ee-bc55-a1e261c37bfe");
+    public static readonly Guid StartMenuPinClass = new("a2a9545d-a0c2-42b4-9708-a0b2badd77c8");
+    public static readonly Guid StartMenuPinnedList = new("4cd19ada-25a5-4a32-b3b7-347bee5be36b");
+}
+
+internal static partial class ShellMethods
+{
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int SHCreateItemFromParsingName(string path, nint bindContext, in Guid interfaceId, out nint item);
 }
 
 [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
@@ -136,6 +145,15 @@ internal partial interface IObjectArray
 internal partial interface IObjectCollection : IObjectArray
 {
     void AddObject(IShellLinkW item);
+}
+
+// Also unpins from the taskbar, despite its name.
+[GeneratedComInterface]
+[Guid("4cd19ada-25a5-4a32-b3b7-347bee5be36b")]
+internal partial interface IStartMenuPinnedList
+{
+    [PreserveSig]
+    int RemoveFromList(nint item);
 }
 
 // The 64-bit PROPVARIANT layout; UserHop ships only for x64 and ARM64.
